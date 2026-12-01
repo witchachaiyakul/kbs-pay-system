@@ -15,8 +15,9 @@ const ALL_MENUS = [
   { id: 'kbslogno', name: 'เลขที่ใบสั่งซื้อสั่งจ้าง', icon: 'bi-card-heading' },
   { id: 'kbsparcelmanage', name: 'การบริหารพัสดุ', icon: 'bi-boxes' },
   { id: 'dis-parcel', name: 'เบิกจ่ายพัสดุ ครุภัณฑ์', icon: 'bi-folder-fill' },
+  { id: 'pay-reg', name: 'ทะเบียนคุมหลักฐานการจ่าย', icon: 'bi-journal-check' },
   { id: 'kbsUserManage', name: 'จัดการสิทธิ์ผู้ใช้งาน', icon: 'bi-people-fill' },
-  { id: 'asset-manage', name: 'จัดการหมวดหมู่พัสดุ ครุภัณฑ์', icon: 'bi-folder-fill' }
+  { id: 'asset-manage', name: 'จัดการหมวดหมู่พัสดุ ครุภัณฑ์', icon: 'bi-folder-fill' },
 ];
 
 // รายชื่อฝ่ายสำหรับเจ้าหน้าที่พัสดุ
