@@ -355,10 +355,12 @@ function updateFundCardLabels(fundSummary) {
     'รายได้ ภาษาอังกฤษ': { chartId: 'progress_รายได้_ภาษาอังกฤษ', labelId: 'sumProgress_รายได้_ภาษาอังกฤษ' },
     'รายได้ ภาษาจีน': { chartId: 'progress_รายได้_ภาษาจีน', labelId: 'sumProgress_รายได้_ภาษาจีน' },
     'รายได้ หอพัก': { chartId: 'progress_รายได้_หอพัก', labelId: 'sumProgress_รายได้_หอพัก' },
-    'รายได้สถานศึกษา': { chartId: 'progress_รายได้สถานศึกษา', labelId: 'sumProgress_รายได้สถานศึกษา' }
+    'รายได้สถานศึกษา': { chartId: 'progress_รายได้สถานศึกษา', labelId: 'sumProgress_รายได้สถานศึกษา' },
+    'รายได้ EIS': { chartId: 'progress_รายได้_EIS', labelId: 'sumProgress_รายได้_EIS' },
+    'รายได้ คอมพิวเตอร์': { chartId: 'progress_รายได้_คอมพิวเตอร์', labelId: 'sumProgress_รายได้_คอมพิวเตอร์' }
   };
 
-  Object.keys(cardMapping).forEach(fundKey => {
+Object.keys(cardMapping).forEach(fundKey => {
     const config = cardMapping[fundKey];
     const summary = fundSummary[fundKey];
     const labelElem = document.getElementById(config.labelId);
@@ -369,8 +371,8 @@ function updateFundCardLabels(fundSummary) {
       if (labelElem) {
         labelElem.innerHTML = `
           <div class="fw-bold text-dark mb-1">รวม ${summary.count} โครงการ</div>
-          <div class="text-success small fw-semibold">คงเหลือ: ${summary.remain.toLocaleString('th-TH', {minimumFractionDigits: 2})} ฿</div>
-          <div class="text-danger small fw-semibold">ใช้ไป: ${summary.used.toLocaleString('th-TH', {minimumFractionDigits: 2})} ฿</div>
+          <div class="text-success small fw-semibold">คงเหลือ: ${summary.remain.toLocaleString('th-TH', { minimumFractionDigits: 2 })} ฿</div>
+          <div class="text-danger small fw-semibold">ใช้ไป: ${summary.used.toLocaleString('th-TH', { minimumFractionDigits: 2 })} ฿</div>
         `;
       }
     } else {
