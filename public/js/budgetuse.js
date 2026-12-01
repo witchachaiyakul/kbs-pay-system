@@ -72,6 +72,14 @@ export async function populateCommitteesDropdown() {
   }
 }
 
+window.expandedProjectNames = window.expandedProjectNames || new Set();
+
+
+function isProject70(projectId, docId) {
+  const idStr = String(projectId || docId || '').trim();
+  return idStr.startsWith('70');
+}
+
 export async function filterByDept(deptName) {
   const deptTitle = document.getElementById('selectedDeptName');
   const tbody = document.getElementById('deptActivitiesTableBody');
@@ -97,15 +105,21 @@ export async function filterByDept(deptName) {
 
     querySnapshot.forEach((docSnap) => {
       const data = docSnap.data();
-      const total = Number(data.total_budget || data.budget_set || data.amount || 0);
-      const used = Number(data.used_budget || data.budget_used || 0);
-      const remain = Number(data.remaining_budget || (total - used));
+      const projectId = String(data.project_id || docSnap.id).trim();
+
+      if (!isProject70(projectId, docSnap.id)) return;
+
+      const total = round2(data.total_budget ?? data.budget_set ?? data.amount ?? 0);
+      const used = round2(data.used_budget ?? data.budget_used ?? 0);
+      const remain = data.remaining_budget !== undefined
+        ? round2(data.remaining_budget)
+        : round2(total - used);
 
       list.push({
         id: docSnap.id,
-        project_id: data.project_id || docSnap.id,
+        project_id: projectId,
         division: data.division || data.ฝ่าย || '-',
-        project_name: data.project_name || data.โครงการ || '-',
+        project_name: (data.project_name || data.โครงการ || 'ไม่ระบุชื่อโครงการ').trim(),
         activity_name: data.activity_name || data.กิจกรรม || '-',
         fund_type: data.fund_type || data.ประเภทเงิน || 'งบประมาณ',
         total_budget: total,
@@ -115,44 +129,181 @@ export async function filterByDept(deptName) {
       });
     });
 
+    list.sort((a, b) => a.project_id.localeCompare(b.project_id, undefined, { numeric: true }));
     window.budgetPlansCache = list;
 
     if (loading) loading.classList.add('d-none');
     if (tableWrapper) tableWrapper.classList.remove('d-none');
 
     if (list.length > 0) {
-      tbody.innerHTML = list.map(item => `
-        <tr>
-          <td class="text-center fw-semibold text-navy text-wrap text-break">${item.division}</td>
-          <td style="min-width: 200px;">
-            <div class="fw-bold text-dark">${item.project_name}</div>
-            <small class="text-muted">รหัส: ${item.project_id}</small>
-          </td>
-          <td style="min-width: 200px;">${item.activity_name || '-'}</td>
-          <td class="text-center text-nowrap"><span class="badge bg-secondary">${item.fund_type || '-'}</span></td>
-          <td class="text-end fw-bold text-dark text-nowrap">${item.total_budget.toLocaleString('th-TH', {minimumFractionDigits: 2})}</td>
-          <td class="text-end fw-bold text-danger text-nowrap">${item.used_budget.toLocaleString('th-TH', {minimumFractionDigits: 2})}</td>
-          <td class="text-end fw-bold text-success fs-6 text-nowrap">${item.remaining_budget.toLocaleString('th-TH', {minimumFractionDigits: 2})}</td>
-          <td class="text-center small text-wrap text-break">${item.responsible_person}</td>
-          <td class="text-center align-middle p-1">
-            <div class="d-grid gap-1">
-              <button type="button" class="btn btn-navy btn-sm px-2 py-1 fw-bold shadow-sm" onclick="openDisburseModalById('${item.project_id}')">
-                <i class="bi bi-scissors me-1"></i>ตัดจ่าย
+      // จัดกลุ่มรายการตาม "ชื่อโครงการ" (project_name)
+      const projectGroupsMap = new Map();
+
+      list.forEach(item => {
+        const key = `${item.division}__${item.project_name}`;
+        if (!projectGroupsMap.has(key)) {
+          projectGroupsMap.set(key, {
+            key,
+            division: item.division,
+            project_name: item.project_name,
+            activities: [],
+            total_budget: 0,
+            used_budget: 0,
+            remaining_budget: 0,
+            owners: new Set(),
+            fundTypes: new Set()
+          });
+        }
+        const grp = projectGroupsMap.get(key);
+        grp.activities.push(item);
+        grp.total_budget = round2(grp.total_budget + item.total_budget);
+        grp.used_budget = round2(grp.used_budget + item.used_budget);
+        grp.remaining_budget = round2(grp.remaining_budget + item.remaining_budget);
+        if (item.responsible_person && item.responsible_person !== '-') {
+          grp.owners.add(item.responsible_person);
+        }
+        if (item.fund_type && item.fund_type !== '-') {
+          grp.fundTypes.add(item.fund_type);
+        }
+      });
+
+      const groups = Array.from(projectGroupsMap.values());
+
+      tbody.innerHTML = groups.map((grp, idx) => {
+        const groupId = `projGroup_${idx}`;
+        const isExpanded = window.expandedProjectNames.has(grp.key);
+        const ownersText = grp.owners.size > 0 ? Array.from(grp.owners).join(', ') : '-';
+        const fundBadges = Array.from(grp.fundTypes)
+          .map(ft => `<span class="badge bg-secondary me-1">${ft}</span>`)
+          .join('');
+
+        // แถวรายการกิจกรรมย่อยด้านในโครงการ
+        const activitiesRowsHtml = grp.activities.map(act => `
+          <tr class="bg-white">
+            <td class="text-center small text-muted fw-semibold text-nowrap">${act.project_id}</td>
+            <td class="text-start">
+              <div class="fw-semibold text-primary">${act.activity_name}</div>
+              <small class="text-muted d-md-none">ผู้รับผิดชอบ: ${act.responsible_person}</small>
+            </td>
+            <td class="text-center text-nowrap"><span class="badge bg-secondary">${act.fund_type}</span></td>
+            <td class="text-end fw-semibold text-dark text-nowrap">${act.total_budget.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+            <td class="text-end fw-semibold text-danger text-nowrap">${act.used_budget.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+            <td class="text-end fw-bold text-success text-nowrap">${act.remaining_budget.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+            <td class="text-center small text-nowrap">${act.responsible_person}</td>
+            <td class="text-center align-middle p-1 text-nowrap">
+              <div class="d-flex justify-content-center gap-1">
+                <button type="button" class="btn btn-navy btn-sm px-2 py-1 fw-bold shadow-sm text-nowrap" onclick="event.stopPropagation(); openDisburseModalById('${act.project_id}')">
+                  <i class="bi bi-scissors me-1"></i>ตัดจ่าย
+                </button>
+                <button type="button" class="btn btn-outline-warning text-dark btn-sm px-2 py-1 fw-bold shadow-sm text-nowrap" onclick="event.stopPropagation(); openEditBudgetModalById('${act.project_id}')">
+                  <i class="bi bi-pencil-square me-1"></i>แก้ไขยอด
+                </button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+
+        return `
+          <!-- แถวหัวข้อโครงการ (คลิกเพื่อเปิด/ปิดรายการกิจกรรม) -->
+          <tr class="project-master-row ${isExpanded ? 'table-primary' : ''}"
+              style="cursor: pointer; transition: background-color 0.2s;"
+              onclick="toggleProjectActivities('${groupId}', '${encodeURIComponent(grp.key)}')">
+            <td class="text-center fw-semibold text-navy text-nowrap">${grp.division}</td>
+            <td>
+              <div class="d-flex align-items-start gap-2">
+                <i id="icon_${groupId}" class="bi ${isExpanded ? 'bi-chevron-down text-primary' : 'bi-chevron-right text-secondary'} mt-1 fw-bold"></i>
+                <div>
+                  <div class="fw-bold text-dark">${grp.project_name}</div>
+                  <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 mt-1">
+                    <i class="bi bi-list-task me-1"></i>${grp.activities.length} กิจกรรม (คลิกเพื่อดูรายละเอียด)
+                  </span>
+                </div>
+              </div>
+            </td>
+            <td class="text-center text-nowrap">${fundBadges || '-'}</td>
+            <td class="text-end fw-bold text-dark text-nowrap">${grp.total_budget.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+            <td class="text-end fw-bold text-danger text-nowrap">${grp.used_budget.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+            <td class="text-end fw-bold text-success fs-6 text-nowrap">${grp.remaining_budget.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+            <td class="text-center small text-wrap" style="max-width: 160px;">${ownersText}</td>
+            <td class="text-center text-nowrap">
+              <button type="button" class="btn btn-sm ${isExpanded ? 'btn-primary' : 'btn-outline-primary'} fw-semibold px-2 py-1">
+                <i id="btnIcon_${groupId}" class="bi ${isExpanded ? 'bi-eye-slash' : 'bi-eye'} me-1"></i>
+                <span id="btnText_${groupId}">${isExpanded ? 'ซ่อนกิจกรรม' : 'ดูกิจกรรม'}</span>
               </button>
-              <button type="button" class="btn btn-outline-warning text-dark btn-sm px-2 py-1 fw-bold shadow-sm" onclick="openEditBudgetModalById('${item.project_id}')">
-                <i class="bi bi-pencil-square me-1"></i>แก้ไขยอด
-              </button>
-            </div>
-          </td>
-        </tr>
-      `).join('');
+            </td>
+          </tr>
+
+          <!-- แถวเลื่อนลงแสดงรายการกิจกรรมย่อย -->
+          <tr id="detailRow_${groupId}" class="${isExpanded ? '' : 'd-none'}">
+            <td colspan="8" class="p-0 bg-light border-bottom border-2 border-primary">
+              <div id="slideBox_${groupId}" class="p-3" style="animation: fadeInDown 0.25s ease-out;">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                  <span class="fw-bold text-navy small">
+                    <i class="bi bi-diagram-3-fill text-primary me-1"></i>รายการกิจกรรมภายใต้โครงการ: ${grp.project_name}
+                  </span>
+                  <span class="badge bg-secondary">ทั้งหมด ${grp.activities.length} กิจกรรม</span>
+                </div>
+                <div class="table-responsive rounded border shadow-sm bg-white">
+                  <table class="table table-sm table-bordered table-hover align-middle mb-0">
+                    <thead class="table-secondary small text-center text-nowrap">
+                      <tr>
+                        <th style="width: 90px;">รหัส</th>
+                        <th style="min-width: 240px;">ชื่อกิจกรรม</th>
+                        <th style="width: 110px;">ประเภทเงิน</th>
+                        <th style="width: 110px;" class="text-end">งบตั้งไว้</th>
+                        <th style="width: 110px;" class="text-end">ใช้ไปแล้ว</th>
+                        <th style="width: 110px;" class="text-end">คงเหลือ</th>
+                        <th style="width: 140px;">ผู้รับผิดชอบ</th>
+                        <th style="width: 165px;">ดำเนินการ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${activitiesRowsHtml}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
     } else {
-      tbody.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-warning">⚠️ ไม่พบรายการโครงการ/กิจกรรมของฝ่าย "${deptName}"</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-warning">⚠️ ไม่พบรายการโครงการ/กิจกรรมของฝ่าย "${deptName}"</td></tr>`;
     }
   } catch (err) {
     if (loading) loading.classList.add('d-none');
     if (tableWrapper) tableWrapper.classList.remove('d-none');
-    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-danger">❌ เกิดข้อผิดพลาดในการโหลดข้อมูล: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-danger">❌ เกิดข้อผิดพลาดในการโหลดข้อมูล: ${err.message}</td></tr>`;
+  }
+}
+
+// ฟังก์ชันเปิด-ปิดแถวรายการกิจกรรมของโครงการ
+export function toggleProjectActivities(groupId, encodedKey) {
+  const detailRow = document.getElementById(`detailRow_${groupId}`);
+  const icon = document.getElementById(`icon_${groupId}`);
+  const btnIcon = document.getElementById(`btnIcon_${groupId}`);
+  const btnText = document.getElementById(`btnText_${groupId}`);
+  const masterRow = detailRow?.previousElementSibling;
+  const projectKey = decodeURIComponent(encodedKey || '');
+
+  if (!detailRow) return;
+
+  const isCurrentlyHidden = detailRow.classList.contains('d-none');
+
+  if (isCurrentlyHidden) {
+    detailRow.classList.remove('d-none');
+    if (masterRow) masterRow.classList.add('table-primary');
+    if (icon) icon.className = 'bi bi-chevron-down text-primary mt-1 fw-bold';
+    if (btnIcon) btnIcon.className = 'bi bi-eye-slash me-1';
+    if (btnText) btnText.innerText = 'ซ่อนกิจกรรม';
+    if (projectKey) window.expandedProjectNames.add(projectKey);
+  } else {
+    detailRow.classList.add('d-none');
+    if (masterRow) masterRow.classList.remove('table-primary');
+    if (icon) icon.className = 'bi bi-chevron-right text-secondary mt-1 fw-bold';
+    if (btnIcon) btnIcon.className = 'bi bi-eye me-1';
+    if (btnText) btnText.innerText = 'ดูกิจกรรม';
+    if (projectKey) window.expandedProjectNames.delete(projectKey);
   }
 }
 
@@ -378,10 +529,13 @@ export async function submitDisbursePlanDoc() {
     return;
   }
 
-  const btnSubmit = document.getElementById('btnSubmitDisburseDoc');
+const btnSubmit = document.getElementById('btnSubmitDisburseDoc');
   if (btnSubmit) {
     btnSubmit.disabled = true;
-    btnSubmit.innerHTML = '⏳ กำลังบันทึกข้อมูล...';
+    btnSubmit.innerHTML = `
+      <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+      <i class="bi bi-hourglass-split spin-hourglass me-1"></i> กำลังบันทึกข้อมูล...
+    `;
   }
 
   try {
@@ -579,9 +733,12 @@ export async function submitDisbursePlanDoc() {
 
   } catch (err) {
     alert('❌ เกิดข้อผิดพลาดในการบันทึก: ' + err.message);
-  } finally {
+} finally {
     if (btnSubmit) {
       btnSubmit.disabled = false;
+      btnSubmit.innerHTML = currentEditingLogNo
+        ? `<i class="bi bi-save-fill me-1"></i> บันทึกการแก้ไขเอกสาร`
+        : `<i class="bi bi-file-earmark-check-fill me-1"></i> ยืนยันและสร้างเอกสาร`;
     }
   }
 }
@@ -697,8 +854,8 @@ export function calculateEditBudgetPreview() {
       errText = `ยอดคืนเงิน (${refundAmt.toLocaleString('th-TH', { minimumFractionDigits: 2 })} ฿) ต้องไม่เกินยอดใช้ไปแล้ว (${oldUsed.toLocaleString('th-TH', { minimumFractionDigits: 2 })} ฿)`;
     } else {
       newTotal = oldTotal;
-      newUsed = oldUsed - refundAmt;
-      newRemain = newTotal - newUsed;
+      newUsed = round2(oldUsed - refundAmt);
+      newRemain = round2(newTotal - newUsed);
     }
   } else if (selectedEditOption === 'adjust') {
     const inputTotal = parseFloat(document.getElementById('inpNewTotalBudget').value);
@@ -756,35 +913,76 @@ export async function submitEditBudgetPlan() {
 
   const btnSave = document.getElementById('btnSaveEditBudget');
   const remark = document.getElementById('inpEditBudgetRemark')?.value?.trim() || '';
-  btnSave.disabled = true;
-  btnSave.innerHTML = '⏳ กำลังบันทึก...';
+btnSave.disabled = true;
+  btnSave.innerHTML = `
+    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+    <i class="bi bi-hourglass-split spin-hourglass me-1"></i> กำลังบันทึกข้อมูล...
+  `;
 
   try {
     const docId = currentEditBudgetItem.id || currentEditBudgetItem.project_id;
     const planRef = doc(db, "budget_plans", docId);
 
+    const now = new Date();
+    const monthStr = String(now.getMonth() + 1).padStart(2, '0');
+    const yearStr = String(now.getFullYear() + 543).slice(-2);
+    const logNoDocId = `${yearStr}${monthStr}`;
+    const logNoRef = doc(db, "log_no", logNoDocId);
+
+    // ประกาศตัวแปรวันที่ พ.ศ., ปีงบประมาณ และโหมดการทำงานให้ครบถ้วน
+    const thaiDateBE = `${String(now.getDate()).padStart(2, '0')}/${monthStr}/${now.getFullYear() + 543}`;
+    const fiscalYearBE = String((now.getMonth() + 1) >= 10 ? now.getFullYear() + 544 : now.getFullYear() + 543);
+    const isRefundMode = previewBudgetResult.mode === 'refund';
+
+    const methodText = isRefundMode ? 'คืนเงินเข้าโครงการ' : 'ปรับวงเงินโครงการ';
+    let generatedLogNo = '';
+
     await runTransaction(db, async (transaction) => {
       const snap = await transaction.get(planRef);
       if (!snap.exists()) throw new Error("ไม่พบเอกสารโครงการในฐานข้อมูล");
 
+      const logDocSnap = await transaction.get(logNoRef);
+
       const data = snap.data();
-      const dbTotal = Number(data.total_budget ?? data.budget_set ?? 0);
-      const dbUsed = Number(data.used_budget ?? data.budget_used ?? 0);
+      const dbTotal = round2(data.total_budget ?? data.budget_set ?? 0);
+      const dbUsed = round2(data.used_budget ?? data.budget_used ?? 0);
+      const dbRemain = round2(dbTotal - dbUsed);
 
       let finalTotal = dbTotal;
       let finalUsed = dbUsed;
-      let finalRemain = dbTotal - dbUsed;
+      let finalRemain = dbRemain;
+      let logBudgetUse = 0;
 
-      if (previewBudgetResult.mode === 'refund') {
-        const refundAmt = previewBudgetResult.changeAmount;
-        if (refundAmt > dbUsed) throw new Error("ยอดคืนเงินเกินกว่ายอดใช้จ่ายจริงล่าสุดในระบบ");
-        finalUsed = dbUsed - refundAmt;
-        finalRemain = finalTotal - finalUsed;
+      if (isRefundMode) {
+        const refundAmt = round2(previewBudgetResult.changeAmount);
+        if (refundAmt <= 0 || refundAmt > dbUsed) {
+          throw new Error(`ยอดคืนเงิน (${refundAmt.toLocaleString()} ฿) เกินกว่ายอดใช้จ่ายจริงล่าสุดในระบบ (${dbUsed.toLocaleString()} ฿)`);
+        }
+        finalUsed = round2(dbUsed - refundAmt);
+        finalRemain = round2(finalTotal - finalUsed);
+        logBudgetUse = -Math.abs(refundAmt);
       } else if (previewBudgetResult.mode === 'adjust') {
-        finalTotal = previewBudgetResult.newTotal;
-        if (finalTotal < dbUsed) throw new Error("วงเงินใหม่น้อยกว่ายอดใช้จ่ายจริงล่าสุดในระบบ");
-        finalRemain = finalTotal - finalUsed;
+        finalTotal = round2(previewBudgetResult.newTotal);
+        if (finalTotal < dbUsed) {
+          throw new Error(`วงเงินใหม่ (${finalTotal.toLocaleString()} ฿) น้อยกว่ายอดใช้จ่ายจริงล่าสุดในระบบ (${dbUsed.toLocaleString()} ฿)`);
+        }
+        finalRemain = round2(finalTotal - finalUsed);
+        logBudgetUse = round2(finalTotal - dbTotal);
       }
+
+      let nextNum = 1;
+      if (logDocSnap.exists()) {
+        nextNum = Number(logDocSnap.data().last_number || 0) + 1;
+      }
+      const paddedSeq = String(nextNum).padStart(4, '0');
+      generatedLogNo = `นผ2${monthStr}${yearStr}${paddedSeq}`;
+
+      transaction.set(logNoRef, {
+        last_number: nextNum,
+        month: monthStr,
+        year: yearStr,
+        updated_at: serverTimestamp()
+      }, { merge: true });
 
       transaction.update(planRef, {
         total_budget: finalTotal,
@@ -792,34 +990,39 @@ export async function submitEditBudgetPlan() {
         remaining_budget: finalRemain,
         updatedAt: serverTimestamp()
       });
-    });
 
-    // บันทึกประวัติลง log_budget เพื่อเก็บหลักฐานการแก้ไข
-    const logNo = await getNextLogNo();
-    const methodText = previewBudgetResult.mode === 'refund' ? 'คืนเงินเข้าโครงการ' : 'ปรับวงเงินโครงการ';
-    await setDoc(doc(db, "log_budget", logNo), {
-      log_no: logNo,
-      project_id: docId,
-      activities: currentEditBudgetItem.activity_name || '-',
-      project_name: currentEditBudgetItem.project_name || '-',
-      division: currentEditBudgetItem.division || '-',
-      fund_type: currentEditBudgetItem.fund_type || 'งบประมาณ',
-      method: methodText,
-      buyer: 'เจ้าหน้าที่การเงิน/แผนงาน',
-      details: remark || methodText,
-      balance_before: previewBudgetResult.oldRemain,
-      budget_use: previewBudgetResult.mode === 'refund'
-        ? -Math.abs(previewBudgetResult.changeAmount)
-        : previewBudgetResult.changeAmount,
-      balance_after: previewBudgetResult.newRemain,
-      status: 'adjusted',
-      createdAt: serverTimestamp()
+      const logBudgetRef = doc(db, "log_budget", generatedLogNo);
+      transaction.set(logBudgetRef, {
+        log_no: generatedLogNo,
+        LOG_NO: generatedLogNo,
+        project_id: docId,
+        activities: currentEditBudgetItem.activity_name || '-',
+        project_name: currentEditBudgetItem.project_name || '-',
+        division: currentEditBudgetItem.division || '-',
+        fund_type: currentEditBudgetItem.fund_type || data.fund_type || 'งบประมาณ',
+        method: methodText,
+        buyer: 'เจ้าหน้าที่การเงิน/แผนงาน',
+        details: remark || `${methodText} (${currentEditBudgetItem.activity_name || '-'})`,
+        objective: remark || methodText,
+        paid_date: thaiDateBE,
+        fiscal_year: fiscalYearBE,
+        balance_before: dbRemain,
+        budget_use: logBudgetUse,
+        actual_paid_amount: 0,
+        refund_amount: isRefundMode ? round2(previewBudgetResult.changeAmount) : 0,
+        payment_check_status: isRefundMode ? 'refund' : 'adjust',
+        reg_status: isRefundMode ? 'คืนเงินเข้าโครงการ' : 'ปรับวงเงินโครงการ',
+        remark: remark || '',
+        balance_after: finalRemain,
+        status: 'adjusted',
+        createdAt: serverTimestamp(),
+        updated_at: new Date().toISOString()
+      });
     });
 
     bootstrap.Modal.getInstance(document.getElementById('editBudgetModal'))?.hide();
-    alert(`✅ บันทึก${methodText}เรียบร้อยแล้ว`);
+    alert(`✅ บันทึก${methodText}เรียบร้อยแล้ว (เลขที่อ้างอิง: ${generatedLogNo})`);
 
-    // โหลดตารางฝ่ายเดิมซ้ำเพื่ออัปเดตตัวเลขล่าสุดทันที
     const currentDept = document.getElementById('selectedDeptName')?.innerText;
     if (currentDept && currentDept !== 'เลือกฝ่ายด้านบน') {
       await filterByDept(currentDept);
@@ -830,6 +1033,10 @@ export async function submitEditBudgetPlan() {
     btnSave.disabled = false;
     btnSave.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> ยืนยันบันทึกยอดเงิน';
   }
+}
+
+function round2(num) {
+  return Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
 }
 // ============================================================================
 // 🚀 DOM READY & INITIALIZATION
@@ -854,3 +1061,4 @@ window.openEditBudgetModalById = openEditBudgetModalById;
 window.selectBudgetEditOption = selectBudgetEditOption;
 window.calculateEditBudgetPreview = calculateEditBudgetPreview;
 window.submitEditBudgetPlan = submitEditBudgetPlan;
+window.toggleProjectActivities = toggleProjectActivities;

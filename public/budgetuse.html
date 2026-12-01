@@ -109,30 +109,29 @@
         </div>
 
         <!-- ตารางแสดงรายการโครงการ -->
-        <div id="deptTableWrapper" class="table-responsive" style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
-          <table class="table table-bordered table-hover align-middle bg-white shadow-sm mb-0" style="min-width: 1050px; width: 100%;">
-            <thead class="table-dark" style="background-color: var(--navy-dark, #0f172a);">
-              <tr class="text-center small align-middle text-nowrap">
-                <th style="width: 110px;">ฝ่าย</th>
-                <th style="width: 220px;">ชื่อโครงการ</th>
-                <th style="width: 220px;">ชื่อกิจกรรม</th>
-                <th style="width: 120px;">ประเภทเงิน</th>
-                <th style="width: 110px;" class="text-end">งบตั้งไว้</th>
-                <th style="width: 110px;" class="text-end">ใช้ไปแล้ว</th>
-                <th style="width: 110px;" class="text-end">คงเหลือ</th>
-                <th style="width: 140px;">ผู้รับผิดชอบ</th>
-                <th style="width: 115px;">ดำเนินการ</th>
-              </tr>
-            </thead>
-            <tbody id="deptActivitiesTableBody">
-              <tr>
-                <td colspan="9" class="text-center py-4 text-muted">
-                  <i class="bi bi-hand-index-thumb me-1"></i> กรุณากดเลือกฝ่ายด้านบนเพื่อแสดงรายการโครงการ
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+<div id="deptTableWrapper" class="table-responsive" style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
+  <table class="table table-bordered align-middle bg-white shadow-sm mb-0" style="min-width: 980px; width: 100%;">
+    <thead class="table-dark" style="background-color: var(--navy-dark, #0f172a);">
+      <tr class="text-center small align-middle text-nowrap">
+        <th style="width: 110px;">ฝ่าย</th>
+        <th style="min-width: 280px;">ชื่อโครงการ</th>
+        <th style="width: 130px;">ประเภทเงิน</th>
+        <th style="width: 115px;" class="text-end">งบตั้งไว้</th>
+        <th style="width: 115px;" class="text-end">ใช้ไปแล้ว</th>
+        <th style="width: 115px;" class="text-end">คงเหลือ</th>
+        <th style="width: 150px;">ผู้รับผิดชอบ</th>
+        <th style="width: 120px;">รายการกิจกรรม</th>
+      </tr>
+    </thead>
+    <tbody id="deptActivitiesTableBody">
+      <tr>
+        <td colspan="8" class="text-center py-4 text-muted">
+          <i class="bi bi-hand-index-thumb me-1"></i> กรุณากดเลือกฝ่ายด้านบนเพื่อแสดงรายการโครงการ
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
 
       </div>
     </div>
@@ -430,6 +429,6 @@
 </div>
 
 <!-- JavaScript Module ของระบบใหม่ -->
-<script type="module" src="js/budgetuse.js"></script>
+<script type="module" src="js/budgetuse.js?v=1.1"></script>
 </body>
 </html>

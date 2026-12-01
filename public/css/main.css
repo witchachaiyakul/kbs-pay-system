@@ -391,3 +391,21 @@
     #editPayRegModal .form-select {
       min-width: 0 !important;
     }
+
+    @keyframes fadeInDown {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .project-master-row:hover {
+    background-color: #f1f5f9 !important;
+  }
+
+  @keyframes hourglassSpin {
+  0% { transform: rotate(0deg); }
+  50% { transform: rotate(180deg); }
+  100% { transform: rotate(360deg); }
+}
+.spin-hourglass {
+  display: inline-block;
+  animation: hourglassSpin 1.4s ease-in-out infinite;
+}

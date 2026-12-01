@@ -40,6 +40,12 @@ function getStatusBadge(status) {
   if (s === "ตรวจจ่ายแล้ว") {
     return '<span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>ตรวจจ่ายแล้ว</span>';
   }
+  if (s === "คืนเงินเข้าโครงการ") {
+    return '<span class="badge bg-info text-dark"><i class="bi bi-arrow-counterclockwise me-1"></i>คืนเงินเข้าโครงการ</span>';
+  }
+  if (s === "ปรับวงเงินโครงการ") {
+    return '<span class="badge bg-secondary"><i class="bi bi-sliders me-1"></i>ปรับวงเงินโครงการ</span>';
+  }
   return '<span class="badge bg-warning text-dark"><i class="bi bi-clock-history me-1"></i>รอตรวจจ่าย</span>';
 }
 
@@ -410,23 +416,23 @@ export function renderPayRegTable() {
     const itemStatus = item.reg_status || "รอตรวจจ่าย";
     if (statusVal !== "all" && itemStatus !== statusVal) return false;
 
-if (searchVal) {
-  const haystack = [
-    item.log_no,
-    item.id,
-    item.bk_no,
-    item.bj_no,
-    item.details,
-    item.project,
-    item.fund_type,
-    item.remark
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
+    if (searchVal) {
+      const haystack = [
+        item.log_no,
+        item.id,
+        item.bk_no,
+        item.bj_no,
+        item.details,
+        item.project,
+        item.fund_type,
+        item.remark
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
 
-  if (!haystack.includes(searchVal)) return false;
-}
+      if (!haystack.includes(searchVal)) return false;
+    }
 
     return true;
   });
@@ -460,14 +466,38 @@ if (searchVal) {
       const bjNo = item.bj_no || "-";
       const details = item.details || "-";
       const fundType = item.fund_type || "-";
-      const amount = Number(String(item.budget_use || 0).replace(/,/g, "")) || 0;
       const remark = item.remark || "-";
       const status = item.reg_status || "รอตรวจจ่าย";
 
-      const refundBadge =
-        item.payment_check_status === "refund" && item.refund_amount > 0
-          ? `<div class="text-danger" style="font-size:11px;">(คืนเงิน ${Number(item.refund_amount).toLocaleString("th-TH", { minimumFractionDigits: 2 })})</div>`
-          : "";
+      const rawAmount = Number(String(item.budget_use || 0).replace(/,/g, "")) || 0;
+      const isRefundFromBudgetUse = status === "คืนเงินเข้าโครงการ" || rawAmount < 0;
+      const isAdjustFromBudgetUse = status === "ปรับวงเงินโครงการ";
+      const isBudgetAdjustment = isRefundFromBudgetUse || isAdjustFromBudgetUse;
+
+      // แสดงยอดเงินให้เหมาะสมตามประเภทรายการ
+      const displayAmount = isRefundFromBudgetUse ? Math.abs(rawAmount) : rawAmount;
+      const amountColorClass = isRefundFromBudgetUse
+        ? "text-success"
+        : isAdjustFromBudgetUse
+          ? "text-secondary"
+          : "text-dark";
+
+      // ป้ายกำกับใต้ตัวเลขเงิน
+      let subAmountBadge = "";
+      if (isRefundFromBudgetUse) {
+        subAmountBadge = `<div class="text-success fw-semibold" style="font-size:11px;">(+ คืนเงินเข้าแผน)</div>`;
+      } else if (isAdjustFromBudgetUse) {
+        subAmountBadge = `<div class="text-muted" style="font-size:11px;">(ปรับปรุงวงเงิน)</div>`;
+      } else if (item.payment_check_status === "refund" && item.refund_amount > 0) {
+        subAmountBadge = `<div class="text-danger" style="font-size:11px;">(คืนเงิน ${Number(item.refund_amount).toLocaleString("th-TH", { minimumFractionDigits: 2 })})</div>`;
+      }
+
+      // ปุ่มดำเนินการ: ซ่อนปุ่มออกเลข บค./บจ. สำหรับรายการปรับปรุงงบจากหน้า budgetuse
+      const actionBtnHtml = isBudgetAdjustment
+        ? `<span class="text-muted small" title="รายการปรับปรุงยอดจากหน้าตัดแผน">-</span>`
+        : `<button type="button" class="btn btn-sm btn-outline-primary me-1" onclick="openEditPayRegModal('${docId}')" title="ตรวจสอบ/ออกเลขใบสำคัญ">
+             <i class="bi bi-pencil-square"></i>
+           </button>`;
 
       return `
         <tr>
@@ -478,17 +508,13 @@ if (searchVal) {
           <td class="small fw-semibold text-nowrap">${bjNo}</td>
           <td class="text-start small text-wrap text-break" style="max-width: 260px;">${details}</td>
           <td class="small text-nowrap">${fundType}</td>
-          <td class="text-end fw-bold text-dark text-nowrap">
-            ${amount.toLocaleString("th-TH", { minimumFractionDigits: 2 })}
-            ${refundBadge}
+          <td class="text-end fw-bold ${amountColorClass} text-nowrap">
+            ${displayAmount.toLocaleString("th-TH", { minimumFractionDigits: 2 })}
+            ${subAmountBadge}
           </td>
           <td class="text-start small text-wrap text-break" style="max-width: 160px;">${remark}</td>
           <td class="text-nowrap">${getStatusBadge(status)}</td>
-          <td class="text-nowrap">
-            <button type="button" class="btn btn-sm btn-outline-primary me-1" onclick="openEditPayRegModal('${docId}')" title="ตรวจสอบ/ออกเลขใบสำคัญ">
-              <i class="bi bi-pencil-square"></i>
-            </button>
-          </td>
+          <td class="text-nowrap">${actionBtnHtml}</td>
         </tr>
       `;
     })
@@ -504,16 +530,32 @@ function updateSummaryCards(list) {
   let pendingCount = 0;
 
   list.forEach((item) => {
-    const val = Number(String(item.budget_use || 0).replace(/,/g, "")) || 0;
-    totalAmount += val;
-
     const st = item.reg_status || "รอตรวจจ่าย";
-    if (st === "ตรวจจ่ายแล้ว") completedCount++;
-    else pendingCount++;
+    const val = Number(String(item.budget_use || 0).replace(/,/g, "")) || 0;
+
+    // 1. คำนวณยอดเงินรวม: ไม่นำรายการ "ปรับวงเงินโครงการ" มารวมเป็นยอดเบิกจ่าย
+    // (ส่วนรายการ "คืนเงินเข้าโครงการ" ที่เป็นค่าติดลบ จะถูกหักออกจากยอดเบิกจ่ายรวมให้โดยอัตโนมัติ)
+    if (st !== "ปรับวงเงินโครงการ") {
+      totalAmount += val;
+    }
+
+    // 2. นับจำนวนสถานะ: แยกรายการที่ดำเนินการเสร็จสิ้นออกจากรายการรอตรวจจ่าย
+    if (st === "ตรวจจ่ายแล้ว" || st === "คืนเงินเข้าโครงการ" || st === "ปรับวงเงินโครงการ") {
+      completedCount++;
+    } else {
+      pendingCount++;
+    }
   });
 
-  if (amountElem) amountElem.textContent = `${totalAmount.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท`;
-  if (statusElem) statusElem.textContent = `${completedCount} / ${pendingCount}`;
+  // ปัดเศษทศนิยม 2 ตำแหน่งให้แม่นยำ
+  totalAmount = Math.round((totalAmount + Number.EPSILON) * 100) / 100;
+
+  if (amountElem) {
+    amountElem.textContent = `${totalAmount.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท`;
+  }
+  if (statusElem) {
+    statusElem.textContent = `${completedCount} / ${pendingCount}`;
+  }
 }
 
 export function clearFilters() {
