@@ -238,6 +238,30 @@
                 </div>
 
               </div>
+              <!-- กล่องคืนเงิน (แสดงเฉพาะโหมดแก้ไขรายการเดิม นผ.2) -->
+<div id="editLogRefundBox" class="col-12 d-none">
+  <div class="p-3 bg-success bg-opacity-10 border border-success rounded">
+    <div class="form-check form-switch mb-2">
+      <input class="form-check-input" type="checkbox" id="chkLogRefund" onchange="toggleLogRefundInput()">
+      <label class="form-check-label fw-bold text-success" for="chkLogRefund">
+        <i class="bi bi-arrow-counterclockwise me-1"></i> คืนเงินเหลือจ่ายเข้าโครงการ (อ้างอิงเลขคุมนี้)
+      </label>
+    </div>
+    <div id="logRefundInputWrapper" class="row g-2 align-items-center d-none mt-1">
+      <div class="col-md-5">
+        <label for="mdInpRefundAmount" class="form-label small fw-bold text-success mb-1">ยอดเงินที่ส่งคืน (บาท) *</label>
+        <input type="number" step="0.01" min="0" class="form-control border-success fw-bold text-success" id="mdInpRefundAmount" placeholder="0.00" oninput="calculateDisburseBalance()">
+      </div>
+      <div class="col-md-7">
+        <div class="p-2 bg-white border rounded small">
+          <div>ยอดตัดจ่ายตาม นผ.2: <strong id="lblLogOriginalAmt" class="text-dark">0.00 ฿</strong></div>
+          <div>ยอดจ่ายจริงสุทธิ: <strong id="lblLogNetPaid" class="text-primary">0.00 ฿</strong> (คืนกลับแผน: <strong id="lblLogRefundShow" class="text-success">0.00 ฿</strong>)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+              
 
               <!-- กล่องสรุปการคำนวณเงิน Real-time -->
               <div class="mt-4 p-3 rounded-3 bg-light border">
@@ -309,19 +333,18 @@
   </div>
 </div>
 
-<!-- Modal แก้ไขยอดเงินโครงการ (คืนเงิน / ปรับวงเงิน) -->
+<!-- Modal ปรับวงเงินโครงการ (เหลือเฉพาะปรับวงเงิน) -->
 <div class="modal fade" id="editBudgetModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header bg-warning text-dark">
         <h5 class="modal-title fw-bold">
-          <i class="bi bi-pencil-square me-2"></i>แก้ไขยอดเงินโครงการ: <span id="editMdActivityName" class="text-navy"></span>
+          <i class="bi bi-cash-coin me-2"></i>ปรับวงเงินโครงการ: <span id="editMdActivityName" class="text-navy"></span>
         </h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
       <div class="modal-body p-4 bg-light">
-        <!-- แสดงยอดปัจจุบัน -->
         <div class="row g-2 mb-3 text-center">
           <div class="col-4">
             <div class="p-2 bg-white border rounded shadow-sm">
@@ -343,72 +366,44 @@
           </div>
         </div>
 
-        <!-- ตัวเลือก 1. คืนเงิน / 2. ปรับวงเงิน -->
-        <div class="card border-0 shadow-sm mb-3">
+        <div class="card border-0 shadow-sm">
           <div class="card-body">
-            <label class="form-label fw-bold text-navy mb-2">เลือกรายการที่ต้องการดำเนินการ:</label>
-            <div class="d-flex flex-wrap gap-4 mb-3">
-              <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="chkRefundMode" onchange="selectBudgetEditOption('refund')">
-                <label class="form-check-label fw-bold text-success" for="chkRefundMode">
-                  <i class="bi bi-arrow-counterclockwise me-1"></i> 1. คืนเงิน
-                </label>
-              </div>
-              <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="chkAdjustLimitMode" onchange="selectBudgetEditOption('adjust')">
-                <label class="form-check-label fw-bold text-danger" for="chkAdjustLimitMode">
-                  <i class="bi bi-cash-coin me-1"></i> 2. ปรับวงเงิน
-                </label>
-              </div>
-            </div>
-
-            <!-- กล่องกรอกข้อมูล 1. คืนเงิน -->
-            <div id="boxRefundInput" class="p-3 bg-success bg-opacity-10 border border-success rounded mb-3 d-none">
-              <label for="inpRefundAmount" class="form-label fw-bold text-success">ยอดเงินที่คืน (บาท)</label>
-              <input type="number" step="0.01" min="0" class="form-control form-control-lg border-success fw-bold text-success" id="inpRefundAmount" placeholder="0.00" oninput="calculateEditBudgetPreview()">
-              <small class="text-muted d-block mt-1">* ระบบจะลดยอดใช้ไปแล้ว (used_budget) และเพิ่มยอดคงเหลือ (remaining_budget) ให้อัตโนมัติ</small>
-            </div>
-
-            <!-- กล่องกรอกข้อมูล 2. ปรับวงเงิน -->
-            <div id="boxAdjustLimitInput" class="p-3 bg-danger bg-opacity-10 border border-danger rounded mb-3 d-none">
+            <div class="p-3 bg-danger bg-opacity-10 border border-danger rounded mb-3">
               <label for="inpNewTotalBudget" class="form-label fw-bold text-danger">ยอดวงเงินตั้งไว้ใหม่ (total_budget) (บาท)</label>
               <input type="number" step="0.01" min="0" class="form-control form-control-lg border-danger fw-bold text-danger" id="inpNewTotalBudget" placeholder="0.00" oninput="calculateEditBudgetPreview()">
               <small class="text-muted d-block mt-1">* ระบบจะคำนวณ remaining_budget = total_budget (ใหม่) - used_budget ให้อัตโนมัติ</small>
             </div>
 
-            <!-- ตารางสรุปยอดหลังคำนวณ -->
-            <div id="boxEditPreviewTable" class="d-none">
-              <table class="table table-sm table-bordered bg-white text-center align-middle mb-2">
-                <thead class="table-light small">
-                  <tr>
-                    <th>ฟิลด์ใน budget_plans</th>
-                    <th>ยอดเดิม</th>
-                    <th>ยอดใหม่ที่จะบันทึก</th>
-                  </tr>
-                </thead>
-                <tbody class="fw-semibold">
-                  <tr>
-                    <td class="text-start">งบตั้งไว้ (<code>total_budget</code>)</td>
-                    <td id="prevOldTotal" class="text-muted">0.00</td>
-                    <td id="prevNewTotal" class="text-dark fw-bold">0.00</td>
-                  </tr>
-                  <tr>
-                    <td class="text-start">ใช้ไปแล้ว (<code>used_budget</code>)</td>
-                    <td id="prevOldUsed" class="text-muted">0.00</td>
-                    <td id="prevNewUsed" class="text-danger fw-bold">0.00</td>
-                  </tr>
-                  <tr>
-                    <td class="text-start">คงเหลือ (<code>remaining_budget</code>)</td>
-                    <td id="prevOldRemain" class="text-muted">0.00</td>
-                    <td id="prevNewRemain" class="text-success fw-bold">0.00</td>
-                  </tr>
-                </tbody>
-              </table>
+            <table class="table table-sm table-bordered bg-white text-center align-middle mb-2">
+              <thead class="table-light small">
+                <tr>
+                  <th>ฟิลด์ใน budget_plans</th>
+                  <th>ยอดเดิม</th>
+                  <th>ยอดใหม่ที่จะบันทึก</th>
+                </tr>
+              </thead>
+              <tbody class="fw-semibold">
+                <tr>
+                  <td class="text-start">งบตั้งไว้ (<code>total_budget</code>)</td>
+                  <td id="prevOldTotal" class="text-muted">0.00</td>
+                  <td id="prevNewTotal" class="text-dark fw-bold">0.00</td>
+                </tr>
+                <tr>
+                  <td class="text-start">ใช้ไปแล้ว (<code>used_budget</code>)</td>
+                  <td id="prevOldUsed" class="text-muted">0.00</td>
+                  <td id="prevNewUsed" class="text-danger fw-bold">0.00</td>
+                </tr>
+                <tr>
+                  <td class="text-start">คงเหลือ (<code>remaining_budget</code>)</td>
+                  <td id="prevOldRemain" class="text-muted">0.00</td>
+                  <td id="prevNewRemain" class="text-success fw-bold">0.00</td>
+                </tr>
+              </tbody>
+            </table>
 
-              <div class="mt-2">
-                <label for="inpEditBudgetRemark" class="form-label small fw-bold text-muted">หมายเหตุ / เหตุผลการปรับปรุงยอด</label>
-                <input type="text" class="form-control form-control-sm" id="inpEditBudgetRemark" placeholder="ระบุเหตุผล (ถ้ามี)">
-              </div>
+            <div class="mt-2">
+              <label for="inpEditBudgetRemark" class="form-label small fw-bold text-muted">หมายเหตุ / เหตุผลการปรับวงเงิน</label>
+              <input type="text" class="form-control form-control-sm" id="inpEditBudgetRemark" placeholder="ระบุเหตุผล (ถ้ามี)">
             </div>
 
             <div id="alertEditBudgetError" class="alert alert-danger py-2 px-3 mt-2 mb-0 small d-none">
@@ -420,8 +415,8 @@
 
       <div class="modal-footer bg-white">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
-        <button type="button" class="btn btn-warning fw-bold px-4" id="btnSaveEditBudget" onclick="submitEditBudgetPlan()" disabled>
-          <i class="bi bi-check-circle-fill me-1"></i> ยืนยันบันทึกยอดเงิน
+        <button type="button" class="btn btn-warning fw-bold px-4" id="btnSaveEditBudget" onclick="submitEditBudgetPlan()">
+          <i class="bi bi-check-circle-fill me-1"></i> ยืนยันปรับวงเงิน
         </button>
       </div>
     </div>
@@ -429,6 +424,6 @@
 </div>
 
 <!-- JavaScript Module ของระบบใหม่ -->
-<script type="module" src="js/budgetuse.js?v=1.1"></script>
+<script type="module" src="js/budgetuse.js?v=1.11111222333"></script>
 </body>
 </html>
