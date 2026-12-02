@@ -501,7 +501,7 @@ export async function getBudgetInfo(logNo) {
         }
       }
 
-      return {
+return {
         success: true,
         isPaid: true,
         rowNumber: cleanLogNo,
@@ -510,7 +510,7 @@ export async function getBudgetInfo(logNo) {
           division: payData.division || payData.ฝ่าย || (budgetData ? (budgetData.division || budgetData.ฝ่าย) : '') || (planData ? planData.division : '') || '',
           project: payData.project || payData.โครงการ || (budgetData ? (budgetData.project || budgetData.โครงการ) : '') || (planData ? planData.project_name : '') || '',
           activities: payData.activities || payData.กิจกรรม || (budgetData ? (budgetData.activities || budgetData.กิจกรรม) : '') || (planData ? planData.activity_name : '') || '',
-          budget_use: fin.total || payData.budget_use || payData.amount || (budgetData ? budgetData.budget_use : '0.00'),
+          budget_use: fin.total || payData.total || payData.budget_use || payData.amount || (budgetData ? budgetData.budget_use : '0.00'),
           method: payData.method || payData.วิธีการ || (budgetData ? budgetData.method : '') || '',
           details: payData.details || payData.รายละเอียด || (budgetData ? budgetData.details : '') || '',
           
@@ -528,14 +528,14 @@ export async function getBudgetInfo(logNo) {
           bidder_name: payData.sell_name || payData.bidder_name || '',
           
           tax_id: addr.taxid || payData.tax_id || payData.taxid || '',
-          tel_no: addr.ad_ph || payData.tel_no || '',
-          address_no: addr.ad_no || payData.address_no || '',
-          address_moo: addr.ad_m || payData.address_moo || '',
-          address_road: addr.ad_rd || payData.address_road || '',
-          address_subdistrict: addr.ad_tb || payData.address_subdistrict || '',
-          address_district: addr.ad_mu || payData.address_district || '',
-          address_province: addr.ad_pr || payData.address_province || '',
-          zip_code: addr.postid || payData.zip_code || '',
+          tel_no: addr.ad_ph || payData.tel_no || payData.ad_ph || '',
+          address_no: addr.ad_no || payData.address_no || payData.ad_no || '',
+          address_moo: addr.ad_m || payData.address_moo || payData.ad_m || '',
+          address_road: addr.ad_rd || payData.address_road || payData.ad_rd || '',
+          address_subdistrict: addr.ad_tb || payData.address_subdistrict || payData.ad_tb || '',
+          address_district: addr.ad_mu || payData.address_district || payData.ad_mu || '',
+          address_province: addr.ad_pr || payData.address_province || payData.ad_pr || '',
+          zip_code: addr.postid || payData.zip_code || payData.postid || '',
           
           po_no: poNoStr,
           po_date: payData.po_date || '',
@@ -554,15 +554,21 @@ export async function getBudgetInfo(logNo) {
           deadline: payData.deadline || '',
           
           vat_type: fin.vat_type || payData.vat_type || 'no_vat',
-          fin_total: fin.total || 0,
-          fin_ex_vat: fin.ex_vat || 0,
-          fin_vat: fin.vat || 0,
-          fin_value: fin.value || 0,
-          fin_income_tax: fin.income_tax || 0,
-          fin_act_paid: fin.act_paid || 0,
+          fin_total: fin.total || payData.total || 0,
+          fin_ex_vat: fin.ex_vat || payData.ex_vat || 0,
+          fin_vat: fin.vat || payData.vat || 0,
+          fin_value: fin.value || payData.value || 0,
+          fin_income_tax: fin.income_tax || payData.income_tax || 0,
+          fin_act_paid: fin.act_paid || payData.act_paid || 0,
           
           items: formattedItems,
-          committee: formattedCommittee
+          committee: formattedCommittee,
+          comm_name1: formattedCommittee[0]?.name || payData.comm_name1 || '',
+          comm_pos1:  formattedCommittee[0]?.pos  || payData.comm_pos1  || '',
+          comm_name2: formattedCommittee[1]?.name || payData.comm_name2 || '',
+          comm_pos2:  formattedCommittee[1]?.pos  || payData.comm_pos2  || '',
+          comm_name3: formattedCommittee[2]?.name || payData.comm_name3 || '',
+          comm_pos3:  formattedCommittee[2]?.pos  || payData.comm_pos3  || ''
         }
       };
     }

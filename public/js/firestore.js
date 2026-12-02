@@ -5,6 +5,7 @@ import {
     doc, 
     getDoc, 
     updateDoc,
+    onSnapshot,
     collection, 
     query, 
     where, 
@@ -25,11 +26,38 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
+window.db = db;
 
 // ============================================================================
-// 🛡️ USER PERMISSIONS (COMMITTEES) & AUDIT LOGS
+// 🔄 AUTO FORCE RELOAD ON NEW DEPLOY (ตรวจสอบเวอร์ชันระบบ kbs-pay)
 // ============================================================================
+const APP_BUILD_VERSION = "02122026-v1"; // 👈 เปลี่ยนเลขนี้ให้ตรงกับ Firestore ก่อน Deploy
 
+onSnapshot(doc(db, "system_config", "app_version"), async (docSnap) => {
+  if (!docSnap.exists()) return;
+  const latestVersion = String(docSnap.data().version || "").trim();
+  const reloadKey = `reloaded_for_${latestVersion}`;
+
+  if (latestVersion && latestVersion !== APP_BUILD_VERSION && !sessionStorage.getItem(reloadKey)) {
+    console.warn(`🔄 พบอัปเดตระบบใหม่ (${APP_BUILD_VERSION} -> ${latestVersion}) กำลังล้างแคชและรีเฟรช...`);
+    sessionStorage.setItem(reloadKey, "true");
+
+    // ล้าง Cache Storage ของเบราว์เซอร์ (ถ้ามี)
+    if ("caches" in window) {
+      try {
+        const cacheNames = await caches.keys();
+        await Promise.all(cacheNames.map((name) => caches.delete(name)));
+      } catch (e) {
+        console.warn("Clear cache warning:", e);
+      }
+    }
+
+    // เติม ?v=เลขเวอร์ชัน เพื่อบังคับให้ LINE Browser / Chrome โหลดไฟล์ HTML ใหม่จาก Server
+    const url = new URL(window.location.href);
+    url.searchParams.set("v", latestVersion);
+    window.location.replace(url.toString());
+  }
+});
 /**
  * ตรวจสอบสิทธิ์ผู้ใช้งานจาก LINE User ID ใน collection 'committees'
  */

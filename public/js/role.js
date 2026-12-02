@@ -18,6 +18,7 @@ const ALL_MENUS = [
   { id: 'pay-reg', name: 'ทะเบียนคุมหลักฐานการจ่าย', icon: 'bi-journal-check' },
   { id: 'kbsUserManage', name: 'จัดการสิทธิ์ผู้ใช้งาน', icon: 'bi-people-fill' },
   { id: 'asset-manage', name: 'จัดการหมวดหมู่พัสดุ ครุภัณฑ์', icon: 'bi-folder-fill' },
+  { id: 'sport-class', name: 'โครงการห้องเรียนกีฬา', icon: 'bi-trophy' }
 ];
 
 // รายชื่อฝ่ายสำหรับเจ้าหน้าที่พัสดุ
