@@ -25,10 +25,10 @@ const GAS_DOC_MICROSERVICE_URL = "https://script.google.com/macros/s/AKfycbwX653
 const INTERNAL_SECRET_KEY = "witchachaiyakul"; // 🔑 รหัสลับสำหรับการสื่อสารกับ GAS Microservice
 
 // 🎯 โหลด Master Data (รวมถึงรายชื่อลง datalist) ทันทีที่ DOM พร้อมทำงาน
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
     // 🎯 1. โหลดข้อมูล Master Data ของระบบ
     if (typeof loadKbsPayMasterData === 'function') {
-        loadKbsPayMasterData();
+        await loadKbsPayMasterData();
     }
 
     // 🎯 2. ผูก Event Listener ตรวจสอบผู้เสนอราคาแบบ Real-time (เพื่อซ่อน/แสดงกล่องเตือน)
@@ -52,19 +52,104 @@ document.addEventListener("DOMContentLoaded", () => {
     const sellerNameInput = document.getElementById('seller_name');
 
     if (sellerSearchInput) {
-        // ซิงก์ชื่อร้านค้าที่พิมพ์ไปใส่ช่อง seller_name ทันที (กรณีพิมพ์ชื่อร้านใหม่เอง)
         sellerSearchInput.addEventListener('input', () => {
             if (sellerNameInput) sellerNameInput.value = sellerSearchInput.value.trim();
         });
 
-        // ดึงข้อมูลที่อยู่/เลขผู้เสียภาษีอัตโนมัติเมื่อเลือกร้านจาก Dropdown หรือพิมพ์เสร็จ
         sellerSearchInput.addEventListener('change', () => {
             if (typeof handleSelectSeller === 'function') {
                 handleSelectSeller();
             }
         });
     }
+
+    // 🎯 5. ตรวจสอบว่าเปิดมาจากระบบห้องเรียนกีฬา (sport-class) หรือไม่
+    await initSportProgramPrefill();
 });
+
+async function initSportProgramPrefill() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("source") !== "sport_program") return;
+
+    const usageId = params.get("usageId");
+    const catId = params.get("catId");
+    if (!usageId) return;
+
+    const status = document.getElementById('searchStatus');
+    if (status) status.innerText = '⏳ กำลังดึงข้อมูลจากโครงการห้องเรียนกีฬา...';
+
+    try {
+        // 1. ดึงข้อมูลรายการเบิกจ่ายจาก sport_program_usages และหมวดเงินจาก sport_program
+        const usageSnap = await getDoc(doc(db, "sport_program_usage", usageId));
+        const catSnap = catId ? await getDoc(doc(db, "sport_program", catId)) : null;
+
+        if (!usageSnap.exists()) {
+            if (status) status.innerText = '❌ ไม่พบข้อมูลรายการเบิกจ่ายห้องเรียนกีฬา';
+            return;
+        }
+
+        const usage = usageSnap.data();
+        const category = catSnap && catSnap.exists() ? catSnap.data() : {};
+
+        // เก็บอ้างอิงไว้ใช้ตอนบันทึกเสร็จ
+        window.currentSportRef = { usageId, catId, refNo: usage.ref_no || usageId };
+
+        // 2. ใช้เลขคุม กฬMMYYNNNN เป็นเลขอ้างอิงหลักในช่อง logNoInput
+        const sportLogNo = (usage.ref_no || `SPORT-${usageId}`).trim();
+        const logNoInput = document.getElementById('logNoInput');
+        if (logNoInput) logNoInput.value = sportLogNo;
+
+        // 3. ตรวจสอบว่าเคยสร้างเอกสารใน log_pay แล้วหรือยัง (กรณีเปิดแก้ไข/พิมพ์ซ้ำ)
+        const existingPaySnap = await getDoc(doc(db, "log_pay", sportLogNo));
+        if (existingPaySnap.exists()) {
+            await searchBudgetInfo();
+            return;
+        }
+
+        // 4. กรณีสร้างเอกสารใหม่: เติมค่าเริ่มต้นลงในฟอร์ม pay.html
+        const setVal = (id, val) => {
+            const el = document.getElementById(id);
+            if (el && val !== undefined && val !== null) el.value = val;
+        };
+
+        const amountNum = parseFloat(usage.amount) || 0;
+        const defaultDivision = category.division || usage.division || "วิชาการ";
+        const projectName = category.project_name || "โครงการห้องเรียนกีฬา";
+        const activityName = category.name || usage.category_name || "";
+        const detailsText = usage.details || "";
+
+        setVal("division", defaultDivision);
+        setVal("project", projectName);
+        setVal("activities", activityName);
+        setVal("details", detailsText);
+        setVal("method", usage.method || "ซื้อ");
+        setVal("quantity", formatMoney(amountNum));
+        setVal("buyer", usage.requested_by || usage.recorder || "");
+
+        // กำหนดค่า currentBudget เพื่อให้ validateBudget() ผ่าน
+        window.currentBudget = {
+            logNo: sportLogNo,
+            division: defaultDivision,
+            project: projectName,
+            activities: activityName,
+            budget_use: amountNum,
+            method: usage.method || "ซื้อ",
+            details: detailsText
+        };
+
+        // อัปเดตชุดกรรมการและตรวจสอบงบประมาณ
+        if (typeof updateCommittee === 'function') updateCommittee(amountNum, {});
+        if (typeof calculateTotals === 'function') calculateTotals();
+        if (typeof validateBudget === 'function') validateBudget();
+
+        if (status) {
+            status.innerHTML = `<span style="color: #0d6efd; font-weight: bold;">🏅 ดึงข้อมูลห้องเรียนกีฬาสำเร็จ (${sportLogNo})</span>`;
+        }
+    } catch (err) {
+        console.error("❌ initSportProgramPrefill Error:", err);
+        if (status) status.innerText = `❌ ดึงข้อมูลห้องเรียนกีฬาไม่สำเร็จ: ${err.message}`;
+    }
+}
 // ============================================================================
 // 🔍 1. ค้นหาข้อมูลจาก FIRESTORE (log_pay ก่อน -> แล้วค่อย log_budget)
 // ============================================================================
@@ -133,12 +218,15 @@ export async function searchBudgetInfo() {
             if (rowNumInput) rowNumInput.value = res.rowNumber || 0;
 
             const saveBtn = document.getElementById('saveBtn');
-            if (res.isPaid) {
+            if (res.isPaid && res.data.status === 'draft') {
+                status.innerHTML = '<span style="color: #0d6efd; font-weight: bold;">📝 โหลดฉบับร่างแล้ว</span>';
+                if (saveBtn) saveBtn.innerHTML = "💾 บันทึกและสร้างเอกสาร";
+            } else if (res.isPaid) {
                 status.innerHTML = '<span style="color: #ff9800; font-weight: bold;">⚠️ มีการพิมพ์เบิกจ่ายแล้ว (โปรดตรวจสอบก่อนแก้ไข)</span>';
-                if (saveBtn) saveBtn.innerHTML = "🔄 อัปเดตข้อมูลและสร้าง PDF";
+                if (saveBtn) saveBtn.innerHTML = "🔄 อัปเดตข้อมูลและสร้างเอกสาร";
             } else {
                 status.innerHTML = '<span style="color: #4caf50; font-weight: bold;">✅ ผ่านการตัดแผนแล้ว</span>';
-                if (saveBtn) saveBtn.innerHTML = "💾 บันทึกและสร้าง PDF";
+                if (saveBtn) saveBtn.innerHTML = "💾 บันทึกและสร้างเอกสาร";
                 if (typeof resetSellerFields === 'function') resetSellerFields(false);
             }
 
@@ -513,6 +601,8 @@ return {
           budget_use: fin.total || payData.total || payData.budget_use || payData.amount || (budgetData ? budgetData.budget_use : '0.00'),
           method: payData.method || payData.วิธีการ || (budgetData ? budgetData.method : '') || '',
           details: payData.details || payData.รายละเอียด || (budgetData ? budgetData.details : '') || '',
+          
+          status: payData.status || 'paid',
           
           buyer: payData.buyer || '',
           pos_buyer: payData.pos_buyer || '',
@@ -1539,25 +1629,52 @@ export function convertToThaiShortDate(dateInput) {
   return `${day}/${month}/${yearBE}`;
 }
 
-export async function submitForm() {
+export async function saveDraft() {
+    return await submitForm(true);
+}
+
+export async function submitForm(isDraft = false) {
     const form = document.getElementById('kbsForm'); 
-    if (form && !form.checkValidity()) {
+    // บังคับตรวจความครบถ้วนเฉพาะตอนกดสร้างเอกสารจริง (บันทึกร่างข้ามได้)
+    if (!isDraft && form && !form.checkValidity()) {
         alert('กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน');
         return;
     }
 
-    if (typeof validateBudget === 'function' && !validateBudget()) {
+    if (!isDraft && typeof validateBudget === 'function' && !validateBudget()) {
         alert('⚠️ ยอดรวมไม่ตรงกับงบที่ขอใช้ โปรดตรวจสอบยอดเงินอีกครั้ง');
         return;
     }
 
     const saveBtn = document.getElementById('saveBtn');
+    const draftBtn = document.getElementById('saveDraftBtn');
     const originalBtnText = saveBtn ? saveBtn.innerHTML : ''; 
+    const originalDraftText = draftBtn ? draftBtn.innerHTML : '';
     
-    if (saveBtn) {
-        saveBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>กำลังบันทึกข้อมูล ออกเลข PO และสร้างเอกสาร...`;
-        saveBtn.disabled = true;
+    if (isDraft) {
+        if (draftBtn) {
+            draftBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>กำลังบันทึกร่าง...`;
+            draftBtn.disabled = true;
+        }
+        if (saveBtn) saveBtn.disabled = true;
+    } else {
+        if (saveBtn) {
+            saveBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>กำลังบันทึกข้อมูล ออกเลข PO และสร้างเอกสาร...`;
+            saveBtn.disabled = true;
+        }
+        if (draftBtn) draftBtn.disabled = true;
     }
+
+    const resetButtons = () => {
+        if (saveBtn) {
+            saveBtn.innerHTML = originalBtnText;
+            saveBtn.disabled = false;
+        }
+        if (draftBtn) {
+            draftBtn.innerHTML = originalDraftText;
+            draftBtn.disabled = false;
+        }
+    };
 
     // 🎯 ดึงค่าวันที่จากหน้าจอ
     const getDateVal = (fieldPrefix, fallback = '') => {
@@ -1588,15 +1705,12 @@ export async function submitForm() {
                       document.getElementById('log_no')?.value.trim() || '';
 
         if (!logNo) {
-            alert('⚠️ ไม่พบเลข นผ.2 กรุณาตรวจสอบข้อมูลอีกครั้ง');
-            if (saveBtn) {
-                saveBtn.innerHTML = originalBtnText;
-                saveBtn.disabled = false;
-            }
+            alert('⚠️ ไม่พบเลข นผ.2 หรือเลขคุมเอกสาร กรุณาตรวจสอบข้อมูลอีกครั้ง');
+            resetButtons();
             return;
         }
 
-        // 🎯 1. ดึงและตรวจสอบรายการพัสดุจากหน้าจอ (ตรวจให้ผ่านก่อนออกเลข PO)
+        // 🎯 1. ดึงรายการพัสดุจากหน้าจอ
         const equipmentItems = [];
         const tableRows = document.querySelectorAll('#itemListBody tr').length;
         const maxRows = Math.max(
@@ -1613,14 +1727,11 @@ export async function submitForm() {
                 const torInput = document.getElementById(`torlist${i}`);
                 const torVal = torInput ? torInput.value.trim() : "";
 
-                // ✅ เงื่อนไข: ถ้าระบุชื่อรายการ ต้องระบุรายละเอียดคุณลักษณะเฉพาะด้วย
-                if (torVal === "") {
+                // บังคับระบุคุณลักษณะเฉพาะเมื่อไม่ใช่โหมดบันทึกร่าง
+                if (!isDraft && torVal === "") {
                     alert(`⚠️ กรุณาระบุ "รายละเอียดคุณลักษณะเฉพาะ" ของรายการที่ ${i} (${eqName})`);
                     if (torInput) torInput.focus();
-                    if (saveBtn) {
-                        saveBtn.innerHTML = originalBtnText;
-                        saveBtn.disabled = false;
-                    }
+                    resetButtons();
                     return;
                 }
 
@@ -1644,13 +1755,10 @@ export async function submitForm() {
             }
         }
 
-        // ✅ ป้องกันกรณีลืมกรอกรายการพัสดุเลย
-        if (equipmentItems.length === 0) {
+        // บังคับมีอย่างน้อย 1 รายการเฉพาะตอนออกเอกสารจริง
+        if (!isDraft && equipmentItems.length === 0) {
             alert('⚠️ กรุณาระบุรายการพัสดุ/จัดจ้าง อย่างน้อย 1 รายการ');
-            if (saveBtn) {
-                saveBtn.innerHTML = originalBtnText;
-                saveBtn.disabled = false;
-            }
+            resetButtons();
             return;
         }
 
@@ -1667,7 +1775,6 @@ export async function submitForm() {
             poType = 'fpo';
         }
 
-        // 🎯 ดึงค่าสำคัญที่ต้องใช้ล่วงหน้า (grandTotal, ฯลฯ) ให้เรียบร้อยก่อนประกอบ Object
         const deliveryDaysVal = parseInt(document.getElementById('deliveryDays')?.value, 10) || 7;
         const grandTotal = document.getElementById('cal_grandtotal')?.value || '0.00';
         const exVat = document.getElementById('cal_subtotal')?.value || '0.00';
@@ -1675,7 +1782,6 @@ export async function submitForm() {
         const taxVal = document.getElementById('cal_income_tax')?.value || '0.00';
         const actPaid = document.getElementById('cal_act_paid')?.value || '0.00';
 
-        // 🎯 รวบรวมข้อมูลคณะกรรมการตรวจรับทั้ง 3 ท่าน
         const cName1 = document.getElementById('comm_name1')?.value.trim() || '';
         const cPos1  = document.getElementById('comm_pos1')?.value.trim()  || '';
         const cName2 = document.getElementById('comm_name2')?.value.trim() || '';
@@ -1688,7 +1794,7 @@ export async function submitForm() {
         if (cName2 || cPos2) formattedCommittee.push({ name: cName2, pos: cPos2 });
         if (cName3 || cPos3) formattedCommittee.push({ name: cName3, pos: cPos3 });
 
-        // 🎯 คำนวณรันเลข PO
+        // 🎯 คำนวณรันเลข PO (ถ้าเป็นโหมดบันทึกร่างและยังไม่มีเลข PO จะยังไม่รันเลขใหม่)
         const existingPoNo = document.getElementById('po_no_hidden')?.value.trim() || '';
         let poGenerated = { log_po: '', base_no: 0, sub_no: 0, year_be: '' };
 
@@ -1699,55 +1805,57 @@ export async function submitForm() {
                 sub_no: Number(document.getElementById('po_sub_no_hidden')?.value) || 0,
                 year_be: Number(document.getElementById('po_year_be_hidden')?.value) || (new Date().getFullYear() + 543)
             };
-        } else {
-            // ดึงประวัติเพื่อคำนวณเลขรันวันทำการ
+        } else if (!isDraft) {
             const holidays = window.allHolidays || (typeof getHolidaysFromFirestore === 'function' ? await getHolidaysFromFirestore() : []);
             const poLogs = window.allPoLogs || (typeof getLogPoDataFromFirestore === 'function' ? await getLogPoDataFromFirestore() : []);
             poGenerated = generateLogPoNumber(poType, prDate, poLogs, holidays);
         }
 
-        // 🎯 2. ประกอบข้อมูลและบันทึกลง log_po (พร้อมเลข นผ.2 และรายชื่อคณะกรรมการตรวจรับ)
-        const logPoRecord = {
-            log_po: poGenerated.log_po,
-            doc_type: poType,
-            base_no: poGenerated.base_no,
-            sub_no: poGenerated.sub_no,
-            year_be: poGenerated.year_be,
-            pr_date: prDate,
-            po_date: getDateVal('date_po', prDate),
-            log_no_ref: logNo,
-            details: document.getElementById('details')?.value || document.getElementById('objective')?.value || '',
-            total: parseFloat(String(grandTotal).replace(/,/g, '')) || 0,
-            division: document.getElementById('division')?.value || '',
-            seller: document.getElementById('seller_name')?.value || '',
-            seller2: document.getElementById('seller2')?.value.trim() || '',
-            seller3: document.getElementById('seller3')?.value.trim() || '',
-            taxid: document.getElementById('tax_id')?.value || '',
-            ad_ph: document.getElementById('tel_no')?.value || '',
-            ad_no: document.getElementById('address_no')?.value || '',
-            ad_m: document.getElementById('address_moo')?.value || '',
-            ad_rd: document.getElementById('address_road')?.value || '',
-            ad_tb: document.getElementById('address_subdistrict')?.value || '',
-            ad_mu: document.getElementById('address_district')?.value || '',
-            ad_pr: document.getElementById('address_province')?.value || '',
-            postid: Number(document.getElementById('zip_code')?.value) || 0,
-            bidder_name: document.getElementById('bidder_name')?.value || '',
-            committee: formattedCommittee,
-            comm_name1: formattedCommittee[0]?.name || cName1,
-            comm_pos1:  formattedCommittee[0]?.pos  || cPos1,
-            comm_name2: formattedCommittee[1]?.name || cName2,
-            comm_pos2:  formattedCommittee[1]?.pos  || cPos2,
-            comm_name3: formattedCommittee[2]?.name || cName3,
-            comm_pos3:  formattedCommittee[2]?.pos  || cPos3,
-            is_manual: false,
-            created_at: prDate
-        };
+        // 🎯 2. บันทึกลง log_po (บันทึกเมื่อมีเลข PO แล้ว หรือไม่ใช่โหมดบันทึกร่าง)
+        if (poGenerated.log_po) {
+            const logPoRecord = {
+                log_po: poGenerated.log_po,
+                doc_type: poType,
+                base_no: poGenerated.base_no,
+                sub_no: poGenerated.sub_no,
+                year_be: poGenerated.year_be,
+                pr_date: prDate,
+                po_date: getDateVal('date_po', prDate),
+                log_no_ref: logNo,
+                details: document.getElementById('details')?.value || document.getElementById('objective')?.value || '',
+                total: parseFloat(String(grandTotal).replace(/,/g, '')) || 0,
+                division: document.getElementById('division')?.value || '',
+                seller: document.getElementById('seller_name')?.value || '',
+                seller2: document.getElementById('seller2')?.value.trim() || '',
+                seller3: document.getElementById('seller3')?.value.trim() || '',
+                taxid: document.getElementById('tax_id')?.value || '',
+                ad_ph: document.getElementById('tel_no')?.value || '',
+                ad_no: document.getElementById('address_no')?.value || '',
+                ad_m: document.getElementById('address_moo')?.value || '',
+                ad_rd: document.getElementById('address_road')?.value || '',
+                ad_tb: document.getElementById('address_subdistrict')?.value || '',
+                ad_mu: document.getElementById('address_district')?.value || '',
+                ad_pr: document.getElementById('address_province')?.value || '',
+                postid: Number(document.getElementById('zip_code')?.value) || 0,
+                bidder_name: document.getElementById('bidder_name')?.value || '',
+                committee: formattedCommittee,
+                comm_name1: formattedCommittee[0]?.name || cName1,
+                comm_pos1:  formattedCommittee[0]?.pos  || cPos1,
+                comm_name2: formattedCommittee[1]?.name || cName2,
+                comm_pos2:  formattedCommittee[1]?.pos  || cPos2,
+                comm_name3: formattedCommittee[2]?.name || cName3,
+                comm_pos3:  formattedCommittee[2]?.pos  || cPos3,
+                is_manual: false,
+                created_at: prDate
+            };
 
-        if (typeof saveLogPoToFirestore === 'function') {
-            await saveLogPoToFirestore(logPoRecord);
+            if (typeof saveLogPoToFirestore === 'function') {
+                await saveLogPoToFirestore(logPoRecord);
+            }
         }
 
         // 🎯 3. โครงสร้างข้อมูลสำหรับ Firestore (log_pay)
+        const docStatus = isDraft ? 'draft' : 'paid';
         const payData = {
             row_number: document.getElementById('row_number')?.value || '0', 
             log_no: logNo,
@@ -1819,12 +1927,12 @@ export async function submitForm() {
             
             items: equipmentItems,
             quantity: equipmentItems.length,
-            isPaid: true,
-            status: 'paid',
+            isPaid: !isDraft,
+            status: docStatus,
             updatedAt: serverTimestamp()
         };
 
-        // 💾 4. บันทึกลง Firestore (log_pay)
+        // 💾 4. บันทึกลง Firestore (log_pay, log_budget, suppliers, sport_program_usage และ audit_logs)
         const payDocRef = doc(db, "log_pay", logNo);
         await setDoc(payDocRef, payData, { merge: true });
 
@@ -1832,20 +1940,75 @@ export async function submitForm() {
             const budgetDocRef = doc(db, "log_budget", logNo);
             const budgetSnap = await getDoc(budgetDocRef);
             if (budgetSnap.exists()) {
-                await updateDoc(budgetDocRef, { 
-                    isPaid: true, 
-                    status: 'paid',
-                    po_no: poGenerated.log_po,
-                    updatedAt: serverTimestamp() 
-                });
+                const budgetUpdate = {
+                    details: payData.objective,
+                    objective: payData.objective,
+                    method: payData.method,
+                    division: payData.division,
+                    project: payData.project,
+                    activities: payData.activities,
+                    status: docStatus,
+                    updatedAt: serverTimestamp()
+                };
+                if (!isDraft) {
+                    budgetUpdate.isPaid = true;
+                    budgetUpdate.po_no = poGenerated.log_po;
+                }
+                await updateDoc(budgetDocRef, budgetUpdate);
             }
         } catch (eBudget) {
             console.warn("⚠️ ไม่สามารถอัปเดต log_budget ได้:", eBudget);
         }
 
-        console.log("✅ บันทึกฐานข้อมูล Firestore เรียบร้อยแล้ว");
+        if (typeof upsertSupplierToFirestore === 'function') {
+            await upsertSupplierToFirestore(payData);
+        }
 
-        // 🎯 5. ส่งข้อมูลไปยัง GAS Web App Microservice เพื่อสร้างเอกสาร
+        if (window.currentSportRef && window.currentSportRef.usageId) {
+            try {
+                await updateDoc(doc(db, "sport_program_usage", window.currentSportRef.usageId), {
+                    log_no: payData.log_no,
+                    po_no: payData.po_no || '',
+                    doc_status: isDraft ? 'draft' : 'pending_doc',
+                    updated_at: new Date().toISOString()
+                });
+            } catch (sportInitErr) {
+                console.warn("⚠️ ไม่สามารถอัปเดต sport_program_usage ได้:", sportInitErr);
+            }
+        }
+
+        const currentUser = JSON.parse(sessionStorage.getItem("kbs_user") || "{}");
+        await insertAuditLog(
+            isDraft ? "SAVE_PAY_DRAFT" : "SAVE_PAY",
+            `${isDraft ? "บันทึกร่าง" : "บันทึก"}ข้อมูลเบิกจ่าย เลขที่อ้างอิง: ${logNo}`,
+            currentUser
+        );
+
+        // 📝 กรณี "บันทึกร่าง" -> จบการทำงานทันทีโดยไม่ต้องเรียก GAS สร้างเอกสารจาก Template
+        if (isDraft) {
+            resetButtons();
+            const searchStatus = document.getElementById('searchStatus');
+            if (searchStatus) {
+                searchStatus.innerHTML = '<span style="color: #0d6efd; font-weight: bold;">📝 บันทึกร่างเรียบร้อยแล้ว (ยังไม่ได้สร้างเอกสาร)</span>';
+            }
+
+            const msgDiv = document.getElementById('message');
+            if (msgDiv) {
+                msgDiv.innerHTML = `
+                    <div style="text-align: center; padding: 20px; background-color: #eef6ff; border: 2px solid #0d6efd; border-radius: 10px; margin-top: 20px;">
+                        <h4 style="color: #0d6efd; margin-bottom: 8px;">📝 บันทึกร่างแล้ว!</h4>
+                        <p style="margin-bottom: 0; color: #333;">
+                            เลขที่อ้างอิง/นผ.2: <b>${payData.log_no}</b> (ยังไม่ได้สร้างไฟล์ Google Docs)<br>
+                            <small class="text-muted">คุณสามารถกลับมาแก้ไขข้อมูลภายหลัง หรือกดปุ่ม <b>"💾 บันทึกและสร้างเอกสาร"</b> เมื่อพร้อมออกเอกสาร</small>
+                        </p>
+                    </div>
+                `;
+                msgDiv.scrollIntoView({ behavior: 'smooth' });
+            }
+            return;
+        }
+
+        // 🎯 5. ส่งข้อมูลไปยัง GAS Web App Microservice เพื่อสร้างเอกสาร (ทำงานเฉพาะเมื่อไม่ใช่บันทึกร่าง)
         const finalDocData = await prepareDocDataForMicroservice(payData, equipmentItems);
 
         const gasPayload = {
@@ -1861,20 +2024,31 @@ export async function submitForm() {
         });
 
         const gasResult = await response.json();
-
-        if (saveBtn) {
-            saveBtn.innerHTML = originalBtnText;
-            saveBtn.disabled = false;
-        }
+        resetButtons();
 
         // 🎨 6. แสดงผลสำเร็จบน UI
         if (gasResult && gasResult.status === 'success') {
+            if (window.currentSportRef && window.currentSportRef.usageId) {
+                try {
+                    await updateDoc(doc(db, "sport_program_usage", window.currentSportRef.usageId), {
+                        log_no: payData.log_no,
+                        po_no: payData.po_no || '',
+                        doc_url: gasResult.docUrl || '',
+                        pdf_url: gasResult.pdfDownloadUrl || '',
+                        doc_status: 'generated',
+                        updated_at: new Date().toISOString()
+                    });
+                } catch (sportErr) {
+                    console.warn("⚠️ อัปเดตลิงก์เอกสารไปยัง sport_program_usage ไม่สำเร็จ:", sportErr);
+                }
+            }
+
             let htmlContent = `
                 <div style="text-align: center; padding: 25px; background-color: #f0fff4; border: 2px solid #28a745; border-radius: 10px; margin-top: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
                     <h3 style="color: #28a745; margin-bottom: 10px;">✅ บันทึกและสร้างเอกสารสำเร็จ!</h3>
                     
                     <div style="margin-bottom: 15px; font-size: 1.1rem; color: #155724;">
-                        <span>เลข นผ.2: <b>${payData.log_no}</b></span> | 
+                        <span>เลขที่อ้างอิง/นผ.2: <b>${payData.log_no}</b></span> | 
                         <span>เลข PO ที่ได้รับ: <b style="color: #d9534f; font-size: 1.2rem;">${payData.po_no || '-'}</b></span>
                     </div>
 
@@ -1920,16 +2094,14 @@ export async function submitForm() {
             }
 
             if (saveBtn) saveBtn.style.display = 'none';
+            if (draftBtn) draftBtn.style.display = 'none';
         } else {
             alert("⚠️ บันทึก Firestore สำเร็จ แต่สร้างเอกสารไม่สำเร็จ: " + (gasResult ? gasResult.message : 'Unknown Error'));
         }
 
     } catch (error) {
         console.error("❌ submitForm Error:", error);
-        if (saveBtn) {
-            saveBtn.innerHTML = originalBtnText;
-            saveBtn.disabled = false;
-        }
+        resetButtons();
         alert("⚠️ เกิดข้อผิดพลาดขณะบันทึกข้อมูล: " + error.message);
     }
 }
@@ -1959,6 +2131,11 @@ export function handleNewTransaction() {
         msg.innerHTML = '';
     }
 
+    const draftBtn = document.getElementById('saveDraftBtn');
+        if (draftBtn) {
+            draftBtn.style.display = 'inline-block';
+        }
+
     // 5. แสดงปุ่มบันทึกข้อมูลกลับมา
     const saveBtn = document.getElementById('saveBtn');
     if (saveBtn) {
@@ -1968,6 +2145,7 @@ export function handleNewTransaction() {
 
     // 6. ล้างตัวแปร Global สถิติทรัพย์สิน/งบประมาณปัจจุบัน
     window.currentBudget = null;
+    window.currentSportRef = null;
 }
 
 function calculateTotals() {
@@ -2683,3 +2861,4 @@ window.onCommitteeNameChange = onCommitteeNameChange;
 window.addRowBatch = addRowBatch;
 window.checkButtonStatus = checkButtonStatus;
 window.validateBudget = validateBudget;
+window.saveDraft = saveDraft;

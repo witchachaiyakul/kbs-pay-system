@@ -5,6 +5,7 @@ import {
   doc,
   getDocs,
   addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   runTransaction,
@@ -272,15 +273,31 @@ export function renderUsageTable() {
   tbody.innerHTML = filtered
     .map((u, idx) => {
       const catName = catMap[u.category_id] || u.category_name || "-";
+      const poBadge = u.po_no
+        ? `<div class="mt-1"><span class="badge bg-info text-dark">PO: ${u.po_no}</span></div>`
+        : "";
+      const docBtn = u.doc_url
+        ? `<a href="${u.doc_url}" target="_blank" class="btn btn-success btn-sm me-1" title="เปิดไฟล์ Google Docs">
+             <i class="bi bi-file-earmark-word"></i>
+           </a>`
+        : "";
+
       return `
         <tr>
           <td class="text-center">${idx + 1}</td>
           <td class="text-center">${formatThaiDate(u.use_date)}</td>
-          <td class="text-center fw-bold text-primary">${u.ref_no || "-"}</td>
+          <td class="text-center fw-bold text-primary">
+            ${u.ref_no || u.id || "-"}
+            ${poBadge}
+          </td>
           <td><span class="badge bg-light text-dark border text-wrap text-start">${catName}</span></td>
           <td>${u.details || "-"}</td>
           <td class="text-end fw-bold text-danger">${formatMoney(u.amount)}</td>
-          <td class="text-center">
+          <td class="text-center text-nowrap">
+            <button class="btn btn-warning btn-sm me-1 text-dark fw-bold" title="ออกเอกสารจัดซื้อจัดจ้าง/เบิกจ่าย" onclick="openPayDocumentFromSport('${u.id}', '${u.category_id}')">
+              <i class="bi bi-printer"></i> ออกเอกสาร
+            </button>
+            ${docBtn}
             <button class="btn btn-outline-primary btn-sm me-1" title="แก้ไข" onclick="openUsageModal('${u.id}')">
               <i class="bi bi-pencil-square"></i>
             </button>
@@ -510,6 +527,7 @@ export async function saveUsageData() {
     };
 
     if (id) {
+      // แก้ไขรายการเดิม (Document ID เดิม)
       await updateDoc(doc(db, COL_USAGES, id), payload);
       await insertAuditLog(
         "SPORT_SUBSIDY_EDIT_USE",
@@ -517,8 +535,9 @@ export async function saveUsageData() {
         user
       );
     } else {
+      // สร้างรายการใหม่โดยตั้งชื่อ Document ID ตาม ref_no
       payload.created_at = serverTimestamp();
-      await addDoc(collection(db, COL_USAGES), payload);
+      await setDoc(doc(db, COL_USAGES, refNo), payload, { merge: true });
       await insertAuditLog(
         "SPORT_SUBSIDY_ADD_USE",
         `บันทึกการใช้เงินอุดหนุน [${refNo}] "${cat.name}" จำนวน ${formatMoney(amount)} บาท`,
@@ -605,6 +624,19 @@ export async function getNextSportLogNo(useDateStr) {
   });
 }
 
+export function openPayDocumentFromSport(usageId, categoryId) {
+  const targetPath = `pay.html?source=sport_program&usageId=${encodeURIComponent(usageId)}&catId=${encodeURIComponent(categoryId)}`;
+  
+  // กรณี sport-class อยู่คนละโดเมนกับ kbs-pay ให้แนบ token ไปด้วยเพื่อให้ auth-guard.js ผ่านทันที
+  const userRaw = sessionStorage.getItem("kbs_user") || localStorage.getItem("kbs_user_session");
+  if (userRaw && typeof PAY_SYSTEM_BASE_URL !== "undefined") {
+    const token = btoa(unescape(encodeURIComponent(userRaw)));
+    window.open(`${PAY_SYSTEM_BASE_URL}/${targetPath}&token=${token}`, "_blank");
+  } else {
+    window.open(targetPath, "_blank");
+  }
+}
+
 // ผูกฟังก์ชันเข้ากับ window เพื่อให้ HTML เรียกใช้งานได้
 window.loadSportSubsidyData = loadSportSubsidyData;
 window.seedDefaultCategories = seedDefaultCategories;
@@ -616,3 +648,4 @@ window.openUsageModal = openUsageModal;
 window.updateModalRemainingHint = updateModalRemainingHint;
 window.saveUsageData = saveUsageData;
 window.deleteUsage = deleteUsage;
+window.openPayDocumentFromSport = openPayDocumentFromSport;
