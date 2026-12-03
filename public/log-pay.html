@@ -75,40 +75,40 @@
       <div class="mx-auto" style="height: 3px; width: 140px; background-color: var(--gold-accent, #d4af37);"></div>
     </div>
 
-    <!-- 1. ปุ่มเลือกประเภทเอกสาร (3 หมวดหลัก po, wo, fpo) -->
-      <div class="card-section mb-4">
-        <div class="card-section-header fw-bold mb-3">
-          <i class="bi bi-diagram-3-fill me-2"></i>เลือกประเภทเอกสารจัดซื้อจัดจ้าง
-        </div>
+<!-- 1. ปุ่มเลือกประเภทเอกสาร (4 หมวดหลัก po, wo, fpo, co) -->
+    <div class="card-section mb-4">
+      <div class="card-section-header fw-bold mb-3">
+        <i class="bi bi-diagram-3-fill me-2"></i>เลือกประเภทเอกสารจัดซื้อจัดจ้าง
+      </div>
       <div class="card-body p-4">
         <div class="row g-2 justify-content-center">
-          <div class="col-12 col-md-4">
+          <div class="col-6 col-md-3">
             <button type="button" class="btn btn-outline-navy w-100 py-3 nav-po-type active" onclick="switchPoTab('po', this)">
               <i class="bi bi-cart-check fs-3 d-block mb-1"></i>
               <strong>ใบสั่งซื้อ</strong>
             </button>
           </div>
-          <div class="col-12 col-md-4">
+          <div class="col-6 col-md-3">
             <button type="button" class="btn btn-outline-navy w-100 py-3 nav-po-type" onclick="switchPoTab('wo', this)">
               <i class="bi bi-tools fs-3 d-block mb-1"></i>
               <strong>ใบสั่งจ้าง</strong>
             </button>
           </div>
-          <div class="col-12 col-md-4">
+          <div class="col-6 col-md-3">
             <button type="button" class="btn btn-outline-navy w-100 py-3 nav-po-type" onclick="switchPoTab('fpo', this)">
               <i class="bi bi-fuel-pump fs-3 d-block mb-1"></i>
               <strong>สั่งซื้อน้ำมัน</strong>
             </button>
           </div>
-          <div class="col-12 col-md-3">
+          <div class="col-6 col-md-3">
             <button type="button" class="btn btn-outline-navy w-100 py-3 nav-po-type" onclick="switchPoTab('co', this); openManualPoModal();">
               <i class="bi bi-file-earmark-medical fs-3 d-block mb-1"></i>
               <strong>สัญญา</strong>
             </button>
           </div>
         </div>
-        </div>
       </div>
+    </div>
     </div>
 
     <!-- 2. ตารางแสดงรายการข้อมูลและปุ่มดำเนินการ -->
@@ -363,8 +363,48 @@
               </div>
             </div>
 
+            <!-- ส่วนข้อมูลคณะกรรมการตรวจรับ -->
+            <div class="col-12 mt-3">
+              <hr class="my-2">
+              <h6 class="fw-bold text-navy mb-0">
+                <i class="bi bi-people-fill me-2 text-primary"></i>คณะกรรมการตรวจรับ / ผู้ตรวจรับพัสดุ
+              </h6>
+              <datalist id="edit_committee_list"></datalist>
+            </div>
+
+            <!-- กรรมการคนที่ 1 (ประธานกรรมการ / ผู้ตรวจรับ) -->
+            <div class="col-md-6">
+              <label class="form-label small fw-bold">1. ประธานกรรมการ / ผู้ตรวจรับ</label>
+              <input type="text" id="edit_comm_name1" class="form-control" list="edit_committee_list" placeholder="พิมพ์หรือเลือกชื่อกรรมการคนที่ 1" oninput="autoFillEditCommitteePos(1)">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-bold">ตำแหน่ง (กรรมการคนที่ 1)</label>
+              <input type="text" id="edit_comm_pos1" class="form-control" placeholder="ระบุตำแหน่ง">
+            </div>
+
+            <!-- กรรมการคนที่ 2 -->
+            <div class="col-md-6">
+              <label class="form-label small fw-bold">2. กรรมการ</label>
+              <input type="text" id="edit_comm_name2" class="form-control" list="edit_committee_list" placeholder="พิมพ์หรือเลือกชื่อกรรมการคนที่ 2" oninput="autoFillEditCommitteePos(2)">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-bold">ตำแหน่ง (กรรมการคนที่ 2)</label>
+              <input type="text" id="edit_comm_pos2" class="form-control" placeholder="ระบุตำแหน่ง">
+            </div>
+
+            <!-- กรรมการคนที่ 3 -->
+            <div class="col-md-6">
+              <label class="form-label small fw-bold">3. กรรมการและเลขานุการ</label>
+              <input type="text" id="edit_comm_name3" class="form-control" list="edit_committee_list" placeholder="พิมพ์หรือเลือกชื่อกรรมการคนที่ 3" oninput="autoFillEditCommitteePos(3)">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-bold">ตำแหน่ง (กรรมการคนที่ 3)</label>
+              <input type="text" id="edit_comm_pos3" class="form-control" placeholder="ระบุตำแหน่ง">
+            </div>
+
           </div>
         </div>
+        
 
         <div class="modal-footer bg-light">
           <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">ปิดหน้าต่าง</button>
@@ -380,7 +420,11 @@
 <!-- Bootstrap 5 JS Bundle -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
+<!-- SweetAlert2 -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
 <!-- JavaScript Module -->
-<script type="module" src="js/log-pay.js"></script>
+<script type="module" src="js/log-pay.js?v=2122026-v1"></script>
+
 </body>
 </html>

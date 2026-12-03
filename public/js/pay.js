@@ -1584,7 +1584,17 @@ export async function submitForm() {
     };
 
     try {
-        const logNo = document.getElementById('logNoInput')?.value.trim() || '';
+        const logNo = document.getElementById('logNoInput')?.value.trim() || 
+                      document.getElementById('log_no')?.value.trim() || '';
+
+        if (!logNo) {
+            alert('⚠️ ไม่พบเลข นผ.2 กรุณาตรวจสอบข้อมูลอีกครั้ง');
+            if (saveBtn) {
+                saveBtn.innerHTML = originalBtnText;
+                saveBtn.disabled = false;
+            }
+            return;
+        }
 
         // 🎯 1. ดึงและตรวจสอบรายการพัสดุจากหน้าจอ (ตรวจให้ผ่านก่อนออกเลข PO)
         const equipmentItems = [];
@@ -1603,7 +1613,7 @@ export async function submitForm() {
                 const torInput = document.getElementById(`torlist${i}`);
                 const torVal = torInput ? torInput.value.trim() : "";
 
-                // ✅ เงื่อนไขที่เพิ่ม: ถ้าระบุชื่อรายการ ต้องระบุรายละเอียดคุณลักษณะเฉพาะด้วย
+                // ✅ เงื่อนไข: ถ้าระบุชื่อรายการ ต้องระบุรายละเอียดคุณลักษณะเฉพาะด้วย
                 if (torVal === "") {
                     alert(`⚠️ กรุณาระบุ "รายละเอียดคุณลักษณะเฉพาะ" ของรายการที่ ${i} (${eqName})`);
                     if (torInput) torInput.focus();
@@ -1665,6 +1675,19 @@ export async function submitForm() {
         const taxVal = document.getElementById('cal_income_tax')?.value || '0.00';
         const actPaid = document.getElementById('cal_act_paid')?.value || '0.00';
 
+        // 🎯 รวบรวมข้อมูลคณะกรรมการตรวจรับทั้ง 3 ท่าน
+        const cName1 = document.getElementById('comm_name1')?.value.trim() || '';
+        const cPos1  = document.getElementById('comm_pos1')?.value.trim()  || '';
+        const cName2 = document.getElementById('comm_name2')?.value.trim() || '';
+        const cPos2  = document.getElementById('comm_pos2')?.value.trim()  || '';
+        const cName3 = document.getElementById('comm_name3')?.value.trim() || '';
+        const cPos3  = document.getElementById('comm_pos3')?.value.trim()  || '';
+
+        const formattedCommittee = [];
+        if (cName1 || cPos1) formattedCommittee.push({ name: cName1, pos: cPos1 });
+        if (cName2 || cPos2) formattedCommittee.push({ name: cName2, pos: cPos2 });
+        if (cName3 || cPos3) formattedCommittee.push({ name: cName3, pos: cPos3 });
+
         // 🎯 คำนวณรันเลข PO
         const existingPoNo = document.getElementById('po_no_hidden')?.value.trim() || '';
         let poGenerated = { log_po: '', base_no: 0, sub_no: 0, year_be: '' };
@@ -1683,7 +1706,7 @@ export async function submitForm() {
             poGenerated = generateLogPoNumber(poType, prDate, poLogs, holidays);
         }
 
-        // 🎯 2. ประกอบข้อมูลและบันทึกลง log_po
+        // 🎯 2. ประกอบข้อมูลและบันทึกลง log_po (พร้อมเลข นผ.2 และรายชื่อคณะกรรมการตรวจรับ)
         const logPoRecord = {
             log_po: poGenerated.log_po,
             doc_type: poType,
@@ -1709,6 +1732,13 @@ export async function submitForm() {
             ad_pr: document.getElementById('address_province')?.value || '',
             postid: Number(document.getElementById('zip_code')?.value) || 0,
             bidder_name: document.getElementById('bidder_name')?.value || '',
+            committee: formattedCommittee,
+            comm_name1: formattedCommittee[0]?.name || cName1,
+            comm_pos1:  formattedCommittee[0]?.pos  || cPos1,
+            comm_name2: formattedCommittee[1]?.name || cName2,
+            comm_pos2:  formattedCommittee[1]?.pos  || cPos2,
+            comm_name3: formattedCommittee[2]?.name || cName3,
+            comm_pos3:  formattedCommittee[2]?.pos  || cPos3,
             is_manual: false,
             created_at: prDate
         };
@@ -1752,12 +1782,13 @@ export async function submitForm() {
             cr_date: getDateVal('date_receive', prDate),   
             invoice_date: getDateVal('date_receive', prDate),       
             
-            comm_name1: document.getElementById('comm_name1')?.value || '',
-            comm_pos1: document.getElementById('comm_pos1')?.value || '',
-            comm_name2: document.getElementById('comm_name2')?.value || '',
-            comm_pos2: document.getElementById('comm_pos2')?.value || '',
-            comm_name3: document.getElementById('comm_name3')?.value || '',
-            comm_pos3: document.getElementById('comm_pos3')?.value || '',
+            committee: formattedCommittee,
+            comm_name1: formattedCommittee[0]?.name || cName1,
+            comm_pos1:  formattedCommittee[0]?.pos  || cPos1,
+            comm_name2: formattedCommittee[1]?.name || cName2,
+            comm_pos2:  formattedCommittee[1]?.pos  || cPos2,
+            comm_name3: formattedCommittee[2]?.name || cName3,
+            comm_pos3:  formattedCommittee[2]?.pos  || cPos3,
             
             seller: document.getElementById('seller_name')?.value || '',
             seller2: document.getElementById('seller2')?.value.trim() || '',

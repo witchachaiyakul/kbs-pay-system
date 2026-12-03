@@ -19,6 +19,7 @@ let currentDocType = 'po'; // 'po', 'wo', 'fpo'
 let allPoCache = [];
 let holidaysCache = [];
 let suppliersCache = [];
+let committeesCache = [];
 
 const TYPE_LABEL = {
   po: '(ใบสั่งซื้อ)',
@@ -249,8 +250,9 @@ export async function saveLogPoToFirestore(poData, docIdInput) {
     const subNo = Number(poData.sub_no) || 1;
     const yearBe = Number(poData.year_be) || getFiscalWorkingDayNumber(poData.pr_date || new Date().toISOString().split('T')[0], holidaysCache).yearBE;
 
-    // 🎯 สร้าง Document ID ในรูปแบบเดียวกับระบบเดิม: ${docType}_${base}_${sub}_${year}
-    const safeDocId = docIdInput || `${docType}_${baseNo}_${subNo}_${yearBe}`;
+    // 🎯 สร้าง Document ID ในรูปแบบมาตรฐาน ${docType}_${base}_${sub}_${year} และป้องกันเครื่องหมาย /
+    const rawDocId = docIdInput ? String(docIdInput).replace(/\//g, '_') : '';
+    const safeDocId = rawDocId || `${docType}_${baseNo}_${subNo}_${yearBe}`;
 
     const cleanData = {
       ...poData,
@@ -258,10 +260,18 @@ export async function saveLogPoToFirestore(poData, docIdInput) {
       base_no: baseNo,
       sub_no: subNo,
       year_be: yearBe,
+      log_no_ref: poData.log_no_ref || poData.log_no || '',
       total: Number(String(poData.total || 0).replace(/,/g, '')) || 0,
       postid: Number(poData.postid) || 0,
       seller2: poData.seller2 || '',
       seller3: poData.seller3 || '',
+      committee: Array.isArray(poData.committee) ? poData.committee : [],
+      comm_name1: poData.comm_name1 || '',
+      comm_pos1:  poData.comm_pos1  || '',
+      comm_name2: poData.comm_name2 || '',
+      comm_pos2:  poData.comm_pos2  || '',
+      comm_name3: poData.comm_name3 || '',
+      comm_pos3:  poData.comm_pos3  || '',
       updated_at: new Date().toISOString()
     };
 
@@ -476,7 +486,7 @@ export async function openManualPoModal() {
 
   const modalElem = document.getElementById('manualPoModal');
   if (modalElem) {
-    const modal = new bootstrap.Modal(modalElem);
+    const modal = bootstrap.Modal.getOrCreateInstance(modalElem);
     modal.show();
   }
 }
@@ -573,9 +583,12 @@ export async function saveManualLogPo() {
 export function openEditPoModal(docId) {
   const item = allPoCache.find(i => String(i.id || i.log_po) === String(docId));
   if (!item) {
-    alert('❌ ไม่พบข้อมูลเอกสารรายการนี้');
+    Swal.fire({ icon: 'error', title: 'ไม่พบข้อมูล', text: 'ไม่พบข้อมูลเอกสารรายการนี้' });
     return;
   }
+
+  const searchInput = document.getElementById('edit_seller_search');
+  if (searchInput) searchInput.value = '';
 
   document.getElementById('edit_doc_id').value = item.id || item.log_po;
   document.getElementById('edit_doc_type').value = item.doc_type || currentDocType;
@@ -598,9 +611,18 @@ export function openEditPoModal(docId) {
   document.getElementById('edit_postid').value = item.postid || '';
   document.getElementById('edit_bidder_name').value = item.bidder_name || '';
 
+  // ดึงข้อมูลคณะกรรมการตรวจรับเดิมมาแสดง
+  const commArr = Array.isArray(item.committee) ? item.committee : [];
+  document.getElementById('edit_comm_name1').value = item.comm_name1 || commArr[0]?.name || '';
+  document.getElementById('edit_comm_pos1').value  = item.comm_pos1  || commArr[0]?.pos  || '';
+  document.getElementById('edit_comm_name2').value = item.comm_name2 || commArr[1]?.name || '';
+  document.getElementById('edit_comm_pos2').value  = item.comm_pos2  || commArr[1]?.pos  || '';
+  document.getElementById('edit_comm_name3').value = item.comm_name3 || commArr[2]?.name || '';
+  document.getElementById('edit_comm_pos3').value  = item.comm_pos3  || commArr[2]?.pos  || '';
+
   const modalElem = document.getElementById('editPoModal');
   if (modalElem) {
-    const modal = new bootstrap.Modal(modalElem);
+    const modal = bootstrap.Modal.getOrCreateInstance(modalElem);
     modal.show();
   }
 }
@@ -616,6 +638,20 @@ export async function updateLogPoData() {
   }
 
   try {
+    // 1. รวบรวมข้อมูลคณะกรรมการตรวจรับทั้ง 3 ท่าน
+    const cName1 = document.getElementById('edit_comm_name1')?.value.trim() || '';
+    const cPos1  = document.getElementById('edit_comm_pos1')?.value.trim()  || '';
+    const cName2 = document.getElementById('edit_comm_name2')?.value.trim() || '';
+    const cPos2  = document.getElementById('edit_comm_pos2')?.value.trim()  || '';
+    const cName3 = document.getElementById('edit_comm_name3')?.value.trim() || '';
+    const cPos3  = document.getElementById('edit_comm_pos3')?.value.trim()  || '';
+
+    const formattedCommittee = [];
+    if (cName1 || cPos1) formattedCommittee.push({ name: cName1, pos: cPos1 });
+    if (cName2 || cPos2) formattedCommittee.push({ name: cName2, pos: cPos2 });
+    if (cName3 || cPos3) formattedCommittee.push({ name: cName3, pos: cPos3 });
+
+    // 2. เตรียมข้อมูลทั้งหมดสำหรับอัปเดตลง Firestore
     const poData = {
       pr_date: document.getElementById('edit_pr_date').value,
       details: document.getElementById('edit_details').value,
@@ -633,7 +669,16 @@ export async function updateLogPoData() {
       ad_mu: document.getElementById('edit_ad_mu').value || '',
       ad_pr: document.getElementById('edit_ad_pr').value || '',
       postid: document.getElementById('edit_postid').value || '',
-      bidder_name: document.getElementById('edit_bidder_name').value || ''
+      bidder_name: document.getElementById('edit_bidder_name').value || '',
+
+      // ข้อมูลคณะกรรมการตรวจรับ
+      committee: formattedCommittee,
+      comm_name1: formattedCommittee[0]?.name || cName1,
+      comm_pos1:  formattedCommittee[0]?.pos  || cPos1,
+      comm_name2: formattedCommittee[1]?.name || cName2,
+      comm_pos2:  formattedCommittee[1]?.pos  || cPos2,
+      comm_name3: formattedCommittee[2]?.name || cName3,
+      comm_pos3:  formattedCommittee[2]?.pos  || cPos3
     };
 
     const res = await updateLogPoInFirestore(docId, poData);
@@ -741,6 +786,46 @@ export function resetFormToMain() {
   window.location.href = "index.html";
 }
 
+export async function getCommitteesForEditModal() {
+  try {
+    const snap = await getDocs(collection(db, "committees"));
+    const list = [];
+    snap.forEach((docSnap) => {
+      const data = docSnap.data();
+      const name = (data.name || data.comm_name || data.fullname || "").trim();
+      const pos = (data.pay_position || data.pos || data.position || data.comm_pos || "").trim();
+      if (name) list.push({ name, pos });
+    });
+
+    committeesCache = list;
+
+    const datalist = document.getElementById("edit_committee_list");
+    if (datalist) {
+      datalist.innerHTML = "";
+      list.forEach((c) => {
+        const opt = document.createElement("option");
+        opt.value = c.name;
+        if (c.pos) opt.label = `${c.name} (${c.pos})`;
+        datalist.appendChild(opt);
+      });
+    }
+  } catch (err) {
+    console.warn("⚠️ ไม่สามารถโหลดรายชื่อคณะกรรมการ:", err);
+  }
+}
+
+// เติมตำแหน่งอัตโนมัติเมื่อเลือกชื่อกรรมการคนที่ 1, 2, 3
+window.autoFillEditCommitteePos = function (index) {
+  const nameVal = document.getElementById(`edit_comm_name${index}`)?.value.trim();
+  const posInput = document.getElementById(`edit_comm_pos${index}`);
+  if (!nameVal || !posInput) return;
+
+  const found = committeesCache.find((c) => c.name === nameVal);
+  if (found && found.pos) {
+    posInput.value = found.pos;
+  }
+};
+
 // ============================================================================
 // 🚀 DOM READY & INITIALIZATION
 // ============================================================================
@@ -749,7 +834,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   await Promise.all([
     getLogPoDataFromFirestore(),
     getHolidaysFromFirestore(),
-    getSuppliersFromFirestore()
+    getSuppliersFromFirestore(),
+    getCommitteesForEditModal()
   ]);
   renderPoTable();
 });
