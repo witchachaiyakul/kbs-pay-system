@@ -722,7 +722,7 @@ export async function submitDisbursePlanDoc() {
       currentSelectedActivity.remaining_budget = newRemainBudget;
     }
 
-    let pdfUrl = null;
+let pdfUrl = null;
 
     // หากไม่ใช่โหมดคืนเงิน จึงสั่งสร้าง/อัปเดตเอกสาร PDF ผ่าน GAS
     if (!isRefundMode) {
@@ -754,19 +754,26 @@ export async function submitDisbursePlanDoc() {
         date: formattedDate
       };
 
+      // ⚠️ ตรวจสอบให้ตรงกับ URL ล่าสุดใน Manage deployments ของ GAS
       const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwX653dlaUHJmpcq6y-UOYJlDkN7u7UZhGeqRV-egjEtMEDUk1O-EWm6Db7ZbD66HkAxQ/exec";
 
       if (APPS_SCRIPT_WEB_APP_URL && !APPS_SCRIPT_WEB_APP_URL.includes("YOUR_SCRIPT_ID")) {
         try {
           const response = await fetch(APPS_SCRIPT_WEB_APP_URL, {
             method: "POST",
+            redirect: "follow",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify(pdfPayload)
           });
 
-          const resJson = await response.json();
-          if (resJson && (resJson.pdfUrl || resJson.status === 'success')) {
-            pdfUrl = resJson.pdfUrl;
+          const rawText = await response.text();
+          console.log("📥 Raw Response จาก GAS:", rawText);
+
+          const resJson = JSON.parse(rawText);
+          if (resJson && (resJson.pdfUrl || resJson.pdf_url || resJson.doc_url)) {
+            pdfUrl = resJson.pdfUrl || resJson.pdf_url || resJson.doc_url;
+          } else {
+            console.warn("⚠️ GAS ตอบกลับแต่ไม่พบ URL:", resJson);
           }
         } catch (errPdf) {
           console.error("❌ Fetch to GAS failed:", errPdf);
@@ -774,6 +781,7 @@ export async function submitDisbursePlanDoc() {
       }
     }
 
+    // 🎯 จัดการปุ่มเปิด PDF (รองรับทั้งแท็ก <a> และ <button>)
     const btnPdf = document.getElementById('btnOpenPdf');
     if (btnPdf) {
       if (isRefundMode) {
@@ -783,16 +791,31 @@ export async function submitDisbursePlanDoc() {
         if (pdfUrl) {
           btnPdf.href = pdfUrl;
           btnPdf.target = "_blank";
+          btnPdf.disabled = false;
+          btnPdf.removeAttribute('disabled');
           btnPdf.classList.remove('disabled');
           btnPdf.style.pointerEvents = 'auto';
           btnPdf.style.opacity = '1';
+          btnPdf.onclick = (e) => {
+            if (btnPdf.tagName === 'BUTTON') {
+              e.preventDefault();
+              window.open(pdfUrl, '_blank');
+            }
+          };
         } else {
           btnPdf.href = '#';
+          btnPdf.disabled = true;
           btnPdf.classList.add('disabled');
           btnPdf.style.pointerEvents = 'none';
           btnPdf.style.opacity = '0.5';
+          btnPdf.onclick = null;
         }
       }
+    }
+
+    // ล้าง Focus ก่อนปิด Modal เพื่อแก้คำเตือน Blocked aria-hidden
+    if (document.activeElement) {
+      document.activeElement.blur();
     }
 
     const modalEl = document.getElementById('disburseModal');
