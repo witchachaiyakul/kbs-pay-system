@@ -146,14 +146,17 @@ export async function loadKbsBudgetData() {
     let grandRemainingBudget = 0;
     const fundSummary = {};
 
-    const addSummary = (key, total, used, remain) => {
+    const addSummary = (key, total, used, remain, projName) => {
       if (!fundSummary[key]) {
-        fundSummary[key] = { total: 0, used: 0, remain: 0, count: 0 };
+        fundSummary[key] = { total: 0, used: 0, remain: 0, projects: new Set(), count: 0 };
       }
       fundSummary[key].total += total;
       fundSummary[key].used += used;
       fundSummary[key].remain += remain;
-      fundSummary[key].count += 1;
+      if (projName) {
+        fundSummary[key].projects.add(projName);
+      }
+      fundSummary[key].count = fundSummary[key].projects.size;
     };
 
     plans.forEach(data => {
@@ -166,17 +169,21 @@ export async function loadKbsBudgetData() {
       grandRemainingBudget += remain;
 
       const fundType = String(data.fund_type || 'อื่นๆ').trim();
+      // ตัดช่องว่างหัวท้ายและยุบช่องว่างซ้ำตรงกลาง เพื่อให้ชื่อโครงการที่เหมือนกันนับรวมเป็นโครงการเดียว
+      const projName = String(data.project_name || data.project_id || data.id || '')
+        .trim()
+        .replace(/\s+/g, ' ');
 
       // 1. สรุปยอดตามชื่อ fund_type ตรงๆ
-      addSummary(fundType, total, used, remain);
+      addSummary(fundType, total, used, remain, projName);
 
       // จับคู่ชื่อย่อในข้อมูลปี 2570 ให้ตรงกับการ์ดบนหน้าเว็บ
-      if (fundType === 'รายได้ Eng') addSummary('รายได้ ภาษาอังกฤษ', total, used, remain);
-      if (fundType === 'รายได้ China') addSummary('รายได้ ภาษาจีน', total, used, remain);
+      if (fundType === 'รายได้ Eng') addSummary('รายได้ ภาษาอังกฤษ', total, used, remain, projName);
+      if (fundType === 'รายได้ China') addSummary('รายได้ ภาษาจีน', total, used, remain, projName);
 
       // 2. เงื่อนไขพิเศษ: ถ้า fund_type มีคำว่า "รายได้" ให้สะสมยอดเข้า "รายได้สถานศึกษารวม" ด้วย
       if (fundType.includes('รายได้')) {
-        addSummary('รายได้สถานศึกษารวม', total, used, remain);
+        addSummary('รายได้สถานศึกษารวม', total, used, remain, projName);
       }
     });
 
@@ -346,7 +353,7 @@ function renderPieDonutCategory(containerId, categoryLabel, summaryData, onSelec
 function updateFundCardLabels(fundSummary) {
   const cardMapping = {
     'อุดหนุน': { chartId: 'progress_อุดหนุน', labelId: 'sumProgress_อุดหนุน' },
-    'อุดหนุน งบประมาณคงเหลือปี 69': { chartId: 'progress_อุดหนุน_งบประมาณคงเหลือปี_68', labelId: 'sumProgress_อุดหนุน_งบประมาณคงเหลือปี_69' },
+    'อุดหนุน งบประมาณคงเหลือปี 69': { chartId: 'progress_อุดหนุน_งบประมาณคงเหลือปี_69', labelId: 'sumProgress_อุดหนุน_งบประมาณคงเหลือปี_69' },
     'กิจกรรมพัฒนาผู้เรียน': { chartId: 'progress_กิจกรรมพัฒนาผู้เรียน', labelId: 'sumProgress_กิจกรรมพัฒนาผู้เรียน' },
     'รายได้สถานศึกษารวม': { chartId: 'progress_สรุปรายได้', labelId: 'sumProgress_สรุปรายได้' },
     'รายได้ SMTE': { chartId: 'progress_รายได้_SMTE', labelId: 'sumProgress_รายได้_SMTE' },
