@@ -118,9 +118,10 @@ export async function filterByDept(deptName) {
 
       list.push({
         id: docSnap.id,
-        project_id: projectId,
+        project_id: data.project_id || docSnap.id,
         division: data.division || data.ฝ่าย || '-',
-        project_name: (data.project_name || data.โครงการ || 'ไม่ระบุชื่อโครงการ').trim(),
+        department: data.department || '',
+        project_name: data.project_name || data.โครงการ || '-',
         activity_name: data.activity_name || data.กิจกรรม || '-',
         fund_type: data.fund_type || data.ประเภทเงิน || 'งบประมาณ',
         total_budget: total,
@@ -885,6 +886,12 @@ export function openEditBudgetModalById(projectId) {
   document.getElementById('inpNewTotalBudget').value = total;
   document.getElementById('inpEditBudgetRemark').value = '';
 
+  // ตั้งค่า Dropdown กลุ่มสาระ (department) ตามข้อมูลเดิมใน Firestore (ถ้ามี)
+  const deptSelect = document.getElementById('inpEditBudgetDepartment');
+  if (deptSelect) {
+    deptSelect.value = item.department || '';
+  }
+
   calculateEditBudgetPreview();
   bootstrap.Modal.getOrCreateInstance(document.getElementById('editBudgetModal')).show();
 }
@@ -983,6 +990,9 @@ export async function submitEditBudgetPlan() {
   if (!currentEditBudgetItem || !previewBudgetResult) return;
 
   const btnSave = document.getElementById('btnSaveEditBudget');
+  const departmentVal = document.getElementById('inpEditBudgetDepartment')?.value?.trim() || '';
+  const remarkVal = document.getElementById('inpEditBudgetRemark')?.value?.trim() || '';
+
   btnSave.disabled = true;
   btnSave.innerHTML = `
     <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
@@ -1005,16 +1015,23 @@ export async function submitEditBudgetPlan() {
         throw new Error(`วงเงินใหม่ (${finalTotal.toLocaleString()} ฿) น้อยกว่ายอดใช้จ่ายจริงล่าสุดในระบบ (${dbUsed.toLocaleString()} ฿)`);
       }
 
-      transaction.update(planRef, {
+      const updatePayload = {
         total_budget: finalTotal,
         used_budget: dbUsed,
         remaining_budget: round2(finalTotal - dbUsed),
+        department: departmentVal,
         updatedAt: serverTimestamp()
-      });
+      };
+
+      if (remarkVal) {
+        updatePayload.remark = remarkVal;
+      }
+
+      transaction.update(planRef, updatePayload);
     });
 
     bootstrap.Modal.getInstance(document.getElementById('editBudgetModal'))?.hide();
-    alert('✅ ปรับวงเงินโครงการเรียบร้อยแล้ว');
+    alert('✅ บันทึกข้อมูลและปรับวงเงินโครงการเรียบร้อยแล้ว');
 
     const currentDept = document.getElementById('selectedDeptName')?.innerText;
     if (currentDept && currentDept !== 'เลือกฝ่ายด้านบน') {
