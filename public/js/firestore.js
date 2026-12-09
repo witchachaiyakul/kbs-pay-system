@@ -31,7 +31,7 @@ window.db = db;
 // ============================================================================
 // 🔄 AUTO FORCE RELOAD ON NEW DEPLOY (ตรวจสอบเวอร์ชันระบบ kbs-pay)
 // ============================================================================
-const APP_BUILD_VERSION = "04122026-v4"; // 👈 เปลี่ยนเลขนี้ให้ตรงกับ Firestore ก่อน Deploy
+const APP_BUILD_VERSION = "09122026-v9"; // 👈 เปลี่ยนเลขนี้ให้ตรงกับ Firestore ก่อน Deploy
 
 onSnapshot(doc(db, "system_config", "app_version"), async (docSnap) => {
   if (!docSnap.exists()) return;

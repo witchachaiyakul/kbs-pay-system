@@ -150,41 +150,6 @@ async function initSportProgramPrefill() {
         if (status) status.innerText = `❌ ดึงข้อมูลห้องเรียนกีฬาไม่สำเร็จ: ${err.message}`;
     }
 }
-// ============================================================================
-// 🔍 1. ค้นหาข้อมูลจาก FIRESTORE (log_pay ก่อน -> แล้วค่อย log_budget)
-// ============================================================================
-async function fetchDocFromFirestore(collectionName, id) {
-    if (!id) return null;
-    const cleanId = String(id).trim();
-
-    try {
-        // 1. ลองดึงด้วย Document ID
-        const docRef = doc(db, collectionName, cleanId);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-            return { id: docSnap.id, ...docSnap.data() };
-        }
-
-        // 2. ค้นด้วยฟิลด์ log_no
-        const qLogNo = query(collection(db, collectionName), where("log_no", "==", cleanId));
-        const querySnap1 = await getDocs(qLogNo);
-        if (!querySnap1.empty) {
-            return { id: querySnap1.docs[0].id, ...querySnap1.docs[0].data() };
-        }
-
-        // 3. ค้นด้วยฟิลด์ LOG_NO (กรณีพิมพ์ตัวใหญ่)
-        const qLogNoUpper = query(collection(db, collectionName), where("LOG_NO", "==", cleanId));
-        const querySnap2 = await getDocs(qLogNoUpper);
-        if (!querySnap2.empty) {
-            return { id: querySnap2.docs[0].id, ...querySnap2.docs[0].data() };
-        }
-
-        return null;
-    } catch (err) {
-        console.error(`❌ Error fetching ${collectionName}:`, err);
-        return null;
-    }
-}
 
 export async function searchBudgetInfo() {
     const logNoInput = document.getElementById('logNoInput');
@@ -722,13 +687,6 @@ export function autoFillBuyerPos() {
     }
 }
 
-// ============================================================================
-// 📚 2. MASTER DATA LOADERS (ดึงข้อมูลประกอบฟอร์มจาก FIRESTORE)
-// ============================================================================
-
-/**
- * ดึงข้อมูลวันหยุดราชการจาก collection 'holidays'
- */
 export async function getHolidays() {
   try {
     const snap = await getDocs(collection(db, "holidays"));
@@ -1091,208 +1049,6 @@ export async function populateCommitteesDropdown() {
     }
 }
 
-export async function saveKbsPayData(payload) {
-  try {
-    const data = payload.payData;
-    const items = payload.equipmentItems || [];
-    const currentUser = JSON.parse(sessionStorage.getItem("kbs_user") || "{}");
-
-    if (!data || !data.log_no) {
-      return { status: 'error', message: 'ไม่พบ Log No.' };
-    }
-
-    const parseNum = (val) => {
-      if (val === null || val === undefined || val === '') return 0;
-      const num = Number(String(val).replace(/,/g, ''));
-      return isNaN(num) ? 0 : num;
-    };
-
-    const docType = data.doc_type || 'po';
-    let baseNo = parseNum(data.po_base_no);
-    let subNo = (data.po_sub_no !== undefined && data.po_sub_no !== null && data.po_sub_no !== '') 
-      ? parseNum(data.po_sub_no) 
-      : 0;
-    let yearBe = parseNum(data.po_year_be) || (new Date().getFullYear() + 543);
-
-    if (data.po_no && data.po_no.includes('/')) {
-      const parts = data.po_no.split('/');
-      if (parts.length === 3) {
-        if (baseNo === 0) baseNo = parseNum(parts[0]);
-        subNo = parseNum(parts[1]);
-        if (yearBe === 0 || yearBe === (new Date().getFullYear() + 543)) yearBe = parseNum(parts[2]) || yearBe;
-      } else if (parts.length === 2) {
-        if (baseNo === 0) baseNo = parseNum(parts[0]);
-        subNo = 0;
-        if (yearBe === 0 || yearBe === (new Date().getFullYear() + 543)) yearBe = parseNum(parts[1]) || yearBe;
-      }
-    }
-
-    let fullAddressStr = (data.ad_no || '').trim();
-    if (data.ad_m) fullAddressStr += ' ม.' + data.ad_m;
-    if (data.ad_rd && data.ad_rd !== "-") fullAddressStr += ' ถ.' + data.ad_rd;
-    if (data.ad_tb) fullAddressStr += ' ต.' + data.ad_tb;
-    if (data.ad_mu) fullAddressStr += ' อ.' + data.ad_mu;
-    if (data.ad_pr) fullAddressStr += ' จ.' + data.ad_pr;
-    if (data.postid) fullAddressStr += ' ' + data.postid;
-    fullAddressStr = fullAddressStr.trim();
-
-    // 1. บันทึกข้อมูลเข้า Firestore Collection 'log_pay'
-    const payDocument = {
-      log_no: data.log_no,
-      po_no: data.po_no || '',
-      doc_type: docType,
-      po_base_no: baseNo,
-      po_sub_no: subNo,
-      po_year_be: yearBe,
-      
-      date: data.date || toThaiDate(new Date(), false),
-      to: data.to || '',
-      buyer: data.buyer || '',
-      pos_buyer: data.pos_buyer || '',
-
-      project: data.project || '',
-      activities: data.activities || '',
-      division: data.division || '',
-      objective: data.objective || '',
-
-      memo_date: data.memo_date || '',
-      ctor_date: data.ctor_date || '',
-      tor_rp_date: data.tor_rp_date || '',
-
-      d_dateline: parseNum(data.d_dateline),
-      qu_date: data.qu_date || '',
-      rc_date: data.rc_date || '',
-      announce_date: data.announce_date || '',
-      po_date: data.po_date || '',
-      deadline: data.deadline || '',
-      cr_date: data.cr_date || '',
-      invoice_date: data.invoice_date || '',
-      invoice_no: data.invoice_no || '',
-      invoice_book: data.invoice_book || '',
-      invoice_type: data.invoice_type || '',
-      quarantee: data.quarantee || '',
-
-      seller: data.seller || '',
-      seller2: data.seller2 || '', 
-      seller3: data.seller3 || '',
-      taxid: data.taxid || '',
-      sell_name: data.sell_name || '',
-      seller_address: {
-        ad_no: data.ad_no || '', ad_m: data.ad_m || '', ad_rd: data.ad_rd || '',
-        ad_tb: data.ad_tb || '', ad_mu: data.ad_mu || '', ad_pr: data.ad_pr || '',
-        postid: parseNum(data.postid), ad_ph: data.ad_ph || '', taxid: data.taxid || ''
-      },
-
-      committee: [
-        { name: data.comm_name1 || '', pos: data.comm_pos1 || '' },
-        { name: data.comm_name2 || '', pos: data.comm_pos2 || '' },
-        { name: data.comm_name3 || '', pos: data.comm_pos3 || '' }
-      ],
-
-      financial: {
-        value: parseNum(data.value), income_tax: parseNum(data.income_tax),
-        act_paid: parseNum(data.act_paid), total: parseNum(data.total),
-        vat: parseNum(data.vat), ex_vat: parseNum(data.ex_vat),
-        vat_type: data.vat_type || 'no_vat'
-      },
-
-      items: items.map(item => ({
-        list: item.equipment || item.list || '', 
-        equipment: item.equipment || item.list || '',
-        torlist: item.torlist || '', 
-        qu: parseNum(item.qu), 
-        un: item.un || '',
-        pr: parseNum(item.pr), 
-        am: parseNum(item.am), 
-        pr_type: data.method || 'ซื้อ'
-      })),
-      updated_at: new Date().toISOString()
-    };
-
-    const payRef = doc(db, "log_pay", data.log_no);
-    await setDoc(payRef, payDocument, { merge: true });
-
-    // 2. อัปเดตข้อมูลกลับไปยังคอลเลกชัน 'log_budget'
-    try {
-      const budgetRef = doc(db, "log_budget", data.log_no);
-      await updateDoc(budgetRef, {
-        details: data.objective || '',
-        objective: data.objective || '',
-        method: data.method || '',
-        division: data.division || '',
-        project: data.project || '',
-        activities: data.activities || '',
-        updated_at: new Date().toISOString()
-      });
-    } catch (bErr) {
-      console.warn("⚠️ ไม่พบเอกสาร log_budget เพื่ออัปเดต:", bErr);
-    }
-
-    await upsertSupplierToFirestore(data);
-
-    // 3. อัปเดตข้อมูลร้านค้าเข้าคอลเลกชัน 'suppliers'
-    const cleanTaxId = (data.taxid || '').trim();
-    if (cleanTaxId && cleanTaxId !== '-' && cleanTaxId !== '0') {
-      try {
-        const supRef = doc(db, "suppliers", cleanTaxId);
-        await setDoc(supRef, {
-          seller: data.seller || '',
-          taxid: cleanTaxId,
-          bidder_name: data.sell_name || data.bidder_name || '',
-          invoice_type: data.invoice_type || '',
-          ad_no: String(data.ad_no || ''),
-          ad_m: String(data.ad_m || ''),
-          ad_rd: String(data.ad_rd || ''),
-          ad_tb: String(data.ad_tb || ''),
-          ad_mu: String(data.ad_mu || ''),
-          ad_pr: String(data.ad_pr || ''),
-          ad_ph: String(data.ad_ph || ''),
-          postid: parseNum(data.postid),
-          updated_at: new Date().toISOString()
-        }, { merge: true });
-      } catch (supErr) {
-        console.warn("⚠️ อัปเดตข้อมูลร้านค้า suppliers ล้มเหลว:", supErr);
-      }
-    }
-
-    // 4. บันทึก Audit Log ลง Firestore
-    await insertAuditLog("SAVE_PAY", `บันทึกข้อมูลเบิกจ่ายสำเร็จ เลข นผ.2: ${data.log_no}`, currentUser);
-
-    // 5. เตรียม Payload ส่งให้ GAS Microservice สร้าง Google Doc / PDF
-    const docDataPayload = await prepareDocDataForMicroservice(data, items);
-
-    const gasResponse = await fetch(GAS_DOC_MICROSERVICE_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "generateDocFromTemplate",
-        secretKey: "witchachaiyakul",
-        docData: docDataPayload
-      })
-    });
-
-    const docResult = await gasResponse.json();
-
-    if (docResult.status === 'success') {
-      return {
-        status: 'success',
-        logNo: data.log_no,
-        poNo: data.po_no,
-        docUrl: docResult.docUrl,
-        wordDownloadUrl: docResult.wordDownloadUrl,
-        pdfDownloadUrl: docResult.pdfDownloadUrl,
-        message: 'บันทึกข้อมูลและสร้างเอกสารเรียบร้อย!'
-      };
-    } else {
-      return { status: 'error', message: 'สร้างเอกสารไม่สำเร็จ: ' + docResult.message };
-    }
-
-  } catch (error) {
-    console.error("❌ saveKbsPayData Error:", error);
-    return { status: 'error', message: 'System Error: ' + error.message };
-  }
-}
-
 export async function getOfficerByDivision(divisionName) {
   if (!divisionName) return "";
   try {
@@ -1361,7 +1117,7 @@ export async function prepareDocDataForMicroservice(data, items) {
   let committeePerson = "";
   if (divStr.includes("บุคคล")) committeePerson = "ว่าที่ร้อยตรีศรายุทธ พงค์ทองเมือง";
   else if (divStr.includes("วิชาการ")) committeePerson = "นางคนึงนิตย์ แฉล้มรักษ์";
-  else if (divStr.includes("งบประมาณ")) committeePerson = "นางสาวสุทธิดา ธนบัตร";
+  else if (divStr.includes("งบประมาณ")) committeePerson = "นางสาวสุธิดา ธนบัตร";
   else if (divStr.includes("บริหารทั่วไป")) committeePerson = "นายวัชระ เปียกบุตร";
   else if (divStr.includes("กิจการนักเรียน")) committeePerson = "นายจีรพจน์ ทองขาว";
 
@@ -1479,8 +1235,9 @@ export async function prepareDocDataForMicroservice(data, items) {
     act_paid: data.act_paid || 0
   };
 
-  // 4. วนลูปพัสดุขยายรองรับสูงสุด 50 รายการ
-  for (let i = 1; i <= 50; i++) {
+
+// 4. วนลูปพัสดุขยายรองรับสูงสุด 78 รายการ
+  for (let i = 1; i <= 78; i++) {
     if (i <= validItems.length) {
       const item = validItems[i - 1];
       const unitPrice = Number(String(item.pr || 0).replace(/,/g, '')) || 0;
@@ -2207,7 +1964,6 @@ function calculateTotals() {
     if (msgDiv) msgDiv.innerText = "";
 }
 
-// 2. ฟังก์ชันคำนวณภาษีหัก ณ ที่จ่าย (ขึ้นอยู่กับนิติบุคคล/บุคคลธรรมดา และยอดรวม)
 function calculateWithholdingTax(subtotal, grandTotal) {
     const taxId = (document.getElementById('tax_id')?.value || "").trim();
     const firstChar = taxId.charAt(0);
@@ -2280,9 +2036,6 @@ export function refreshAllDateDisplays() {
     });
 }
 
-/**
- * 🧮 ฟังก์ชันคำนวณวันทำการถอยหลังและเดินหน้าอัตโนมัติ 9 รายการจากวันที่ตรวจรับ
- */
 export function updateDateCalculation() {
     // 1. ดึง Element วันที่เอกสาร (รองรับ doc_date, invoice_date, cr_date)
     const docDateInput = document.getElementById('doc_date') || 
@@ -2516,9 +2269,6 @@ export function syncDateBE(pickerElement, displayId) {
     }
 }
 
-/**
- * 📅 ฟังก์ชันอัปเดตข้อความ refDateDisplay เฉพาะส่วนแสดงผลบน HTML
- */
 export function updateRefDateDisplayOnly() {
     const docDateInput = document.getElementById('doc_date') || 
                          document.getElementById('invoice_date') || 
@@ -2583,7 +2333,7 @@ export function updateCommittee(budget = 0, data = {}) {
         ? budget 
         : parseFloat(String(budget).replace(/,/g, '')) || 0;
 
-    if (numericBudget >= 5000) {
+    if (numericBudget > 5000) {
         const name1 = hasSavedCommittee ? comm_name1 : ((data && data.deputy_name) || "");
         const pos1 = hasSavedCommittee ? comm_pos1 : ((data && data.position_p) || "");
         
@@ -2705,7 +2455,7 @@ export async function upsertSupplierToFirestore(data) {
     }
 }
 
-const MAX_ROWS = 50;
+const MAX_ROWS = 78;
 window.currentRowCount = window.currentRowCount || 0;
 
 export function addRowBatch() {
@@ -2777,9 +2527,6 @@ export function checkButtonStatus() {
     }
 }
 
-/**
- * ✅ ตรวจสอบความถูกต้องของยอดเงินรวมเทียบกับงบที่ขอใช้ (LOG NO.)
- */
 export function validateBudget() {
     const qtyElem = document.getElementById('quantity');
     const grandTotalElem = document.getElementById('cal_grandtotal');
@@ -2822,13 +2569,10 @@ export function validateBudget() {
         return false;
     }
 }
-
-
 // ============================================================================
 // 🌐 ATTACH TO WINDOW (สำหรับรองรับ inline onclick ใน HTML เดิม)
 // ============================================================================
 window.getBudgetInfo = getBudgetInfo;
-window.saveKbsPayData = saveKbsPayData;
 window.getHolidays = getHolidays;
 window.getSupplierNameList = getSupplierNameList;
 window.getInvoiceTypeList = getInvoiceTypeList;
@@ -2840,7 +2584,6 @@ window.formatMoney = formatMoney;
 window.convertToThaiBahtText = convertToThaiBahtText;
 window.convertToThaiShortDate = convertToThaiShortDate;
 window.searchBudgetInfo = searchBudgetInfo;
-window.autoFillBuyerPos = autoFillBuyerPos;
 window.holidays = [];
 window.allHolidays = [];
 window.allSellersData = [];
