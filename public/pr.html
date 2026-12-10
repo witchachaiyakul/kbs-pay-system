@@ -8,6 +8,12 @@
   <!-- Bootstrap 5, Icons, Google Fonts -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  
+  <!-- Flatpickr ปฏิทินภาษาไทย พ.ศ. (ครบทั้ง CSS และ JS) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/th.js"></script>
+
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/main.css">
 </head>
@@ -46,7 +52,7 @@
           </div>
           <div class="col-md-5">
             <div class="input-group">
-              <input type="text" id="searchPrNoInput" class="form-control" placeholder="เช่น กภ0001/70">
+              <input type="text" id="searchPrNoInput" class="form-control" placeholder="เช่น กภ1.0001/70">
               <button type="button" class="btn btn-primary" onclick="searchPrByNo()">
                 <i class="bi bi-arrow-down-circle me-1"></i> ดึงข้อมูล
               </button>
@@ -74,12 +80,29 @@
     <form id="prForm" onsubmit="event.preventDefault(); submitPrForm();">
       <input type="hidden" id="editingPrNo" value="">
 
-      <!-- ขั้นตอนที่ 1: แสดงเฉพาะ ขอซื้อ / ขอจ้าง -->
+      <!-- ขั้นตอนที่ 1: วันที่ + ขอซื้อ / ขอจ้าง -->
       <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-header bg-white border-bottom py-3 rounded-top-4">
-          <h6 class="fw-bold text-navy mb-0"><i class="bi bi-1-circle-fill me-2 text-primary"></i>มีความประสงค์ที่จะ</h6>
+          <h6 class="fw-bold text-navy mb-0"><i class="bi bi-1-circle-fill me-2 text-primary"></i>วันที่และประเภทความประสงค์</h6>
         </div>
         <div class="card-body p-4">
+          <!-- วันที่ขอซื้อ / ขอจ้าง (ปฏิทิน พ.ศ.) -->
+          <div class="row g-3 mb-4 pb-3 border-bottom">
+            <div class="col-md-5">
+              <label for="prDateDisplay" class="form-label fw-bold">
+                <i class="bi bi-calendar-event-fill me-1 text-primary"></i> วันที่ขอซื้อ / ขอจ้าง (พ.ศ.) <span class="text-danger">*</span>
+              </label>
+              <div class="input-group">
+                <input type="text" id="prDateDisplay" class="form-control bg-white fw-semibold" placeholder="กดเลือกวันที่จากปฏิทิน" readonly required>
+                <input type="hidden" id="prDateIso">
+                <button class="btn btn-outline-primary" type="button" onclick="document.getElementById('prDateDisplay')._flatpickr?.open()">
+                  <i class="bi bi-calendar3"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <label class="form-label fw-bold d-block mb-3">มีความประสงค์ที่จะ <span class="text-danger">*</span></label>
           <div class="row g-3">
             <div class="col-6">
               <input type="radio" class="btn-check" name="prType" id="typeBuy" value="ซื้อ" onchange="handlePrTypeChange()">
@@ -97,10 +120,18 @@
             </div>
           </div>
 
-          <!-- ขั้นตอนที่ 2: ซ่อนไว้ก่อน จะแสดงเมื่อกด ขอซื้อ หรือ ขอจ้าง (แยก 3 ปุ่มชัดเจน) -->
+          <!-- ขั้นตอนที่ 2 (แทรกใหม่): กรอกว่าขอซื้อ หรือ ขอจ้างอะไร -->
+          <div id="prSubjectStepSection" class="d-none mt-4 pt-4 border-top">
+            <label id="prSubjectLabel" for="prSubjectInput" class="form-label fw-bold text-dark mb-2">
+              <i class="bi bi-2-circle-fill me-1 text-primary"></i> ขอซื้ออะไร <span class="text-danger">*</span>
+            </label>
+            <input type="text" id="prSubjectInput" class="form-control form-control-lg" placeholder="ระบุชื่อเรื่องหรือสิ่งที่ต้องการขอซื้อ เช่น วัสดุสำนักงาน, วัสดุวิทยาศาสตร์..." required>
+          </div>
+
+          <!-- ขั้นตอนที่ 3: หมวดหน่วยงาน -->
           <div id="categoryStepSection" class="d-none mt-4 pt-4 border-top">
             <label class="form-label fw-bold text-dark mb-3">
-              <i class="bi bi-2-circle-fill me-1 text-primary"></i> รายการ <span class="text-danger">*</span>
+              <i class="bi bi-3-circle-fill me-1 text-primary"></i>จากโครงการ <span class="text-danger">*</span>
             </label>
             <div class="row g-3">
               <div class="col-md-4">
@@ -129,10 +160,10 @@
             </div>
 
             <!-- แจ้งเตือนกรณีเลือกวัสดุสำนักงาน -->
-            <div id="officeTemplateNotice" class="alert alert-info d-none mt-3 mb-0 small">
-              <i class="bi bi-info-circle-fill me-1"></i>
-              ขณะนี้ระบบใช้ Template บันทึกข้อความ (1-5 รายการ) ร่วมกันชั่วคราว จนกว่าจะเพิ่ม Template เฉพาะวัสดุสำนักงาน
-            </div>
+          <div id="officeTemplateNotice" class="alert alert-info d-none mt-3 mb-0 small">
+            <i class="bi bi-info-circle-fill me-1"></i>
+            ใช้แบบฟอร์มบันทึกข้อความเฉพาะหมวดวัสดุสำนักงาน (รองรับสูงสุด 1–105 รายการ ระบบจะเลือกขนาดตารางให้อัตโนมัติ)
+          </div>
           </div>
         </div>
       </div>
@@ -144,13 +175,12 @@
         <div id="divisionProjectSection" class="card border-0 shadow-sm rounded-4 mb-4">
           <div class="card-header bg-white border-bottom py-3 rounded-top-4 d-flex justify-content-between align-items-center">
             <h6 id="orgSectionTitle" class="fw-bold text-navy mb-0">
-              <i class="bi bi-diagram-3-fill me-2 text-primary"></i>ข้อมูลฝ่าย โครงการ และกิจกรรม
+              <i class="bi bi-diagram-3-fill me-2 text-primary"></i>ข้อมูล
             </h6>
             <span id="planBudgetBadge" class="badge bg-light text-dark border d-none">คงเหลือ: 0.00 บาท</span>
           </div>
           <div class="card-body p-4">
             <div class="row g-3">
-              <!-- Dropdown ฝ่าย หรือ กลุ่มสาระ (เปลี่ยนอัตโนมัติตามปุ่มที่เลือก) -->
               <div class="col-12">
                 <label id="orgUnitLabel" class="form-label fw-bold">เลือกฝ่าย <span class="text-danger">*</span></label>
                 <select id="orgUnitSelect" class="form-select" onchange="handleOrgUnitSelect()" required>
@@ -158,41 +188,37 @@
                 </select>
               </div>
 
-              <!-- โครงการ -->
-              <div class="col-md-6">
+              <div class="col-12">
                 <label class="form-label fw-bold">โครงการ <span class="text-danger">*</span></label>
                 <select id="projectSelect" class="form-select" onchange="handleProjectSelect()" required>
-                  <option value="">-- กรุณาเลือกหน่วยงานก่อน --</option>
-                </select>
-              </div>
-
-              <!-- กิจกรรม -->
-              <div class="col-md-6">
-                <label class="form-label fw-bold">กิจกรรม <span class="text-danger">*</span></label>
-                <select id="activitySelect" class="form-select" onchange="handleActivitySelect()" required>
                   <option value="">-- กรุณาเลือกโครงการก่อน --</option>
                 </select>
               </div>
 
-              <!-- แสดงข้อมูลที่ระบบดึงให้อัตโนมัติ -->
+              <div class="col-12">
+                <label class="form-label fw-bold">กิจกรรม <span class="text-danger">*</span></label>
+                <select id="activitySelect" class="form-select" onchange="handleActivitySelect()" required>
+                  <option value="">-- กรุณาเลือกกิจกรรมก่อน --</option>
+                </select>
+              </div>
+
+<!-- แสดงข้อมูลที่ระบบดึงให้อัตโนมัติ -->
               <div class="col-12">
                 <div class="bg-light rounded-3 p-3 border small">
                   <div class="row g-2">
-                    <div class="col-md-6">
+                    <div class="col-12">
                       <span class="text-muted">ประเภทงบประมาณ:</span>
                       <strong id="dispFundType" class="text-primary ms-1">-</strong>
                     </div>
-                    <div class="col-md-6">
-                      <span class="text-muted">หัวหน้ากลุ่มบริหารงาน (committeed):</span>
+                    <div class="col-12">
+                      <strong id="dispHeadSub" class="text-navy">-</strong><span class="text-muted">:</span>
+                      <strong id="dispHeadName" class="text-dark ms-1">-</strong>
+                      <span class="text-muted ms-2">วิทยฐานะ:</span>
+                      <strong id="dispHeadPos" class="text-dark ms-1">-</strong>
+                    </div>
+                    <div class="col-12">
+                      <strong id="dispDivisionTitle" class="text-navy">-</strong><span class="text-muted">:</span>
                       <strong id="dispCommitteed" class="text-dark ms-1">-</strong>
-                    </div>
-                    <div class="col-md-6">
-                      <span class="text-muted">เจ้าหน้าที่พัสดุประจำฝ่าย (officer):</span>
-                      <strong id="dispOfficer" class="text-dark ms-1">-</strong>
-                    </div>
-                    <div class="col-md-6">
-                      <span class="text-muted">ตำแหน่งผู้เห็นชอบ (division_title):</span>
-                      <strong id="dispDivisionTitle" class="text-navy ms-1">-</strong>
                     </div>
                   </div>
                 </div>
@@ -201,38 +227,52 @@
           </div>
         </div>
 
-        <!-- รายละเอียดขออนุมัติซื้อ/จ้าง และรายการพัสดุ (1-5 รายการ) -->
+        <!-- วัตถุประสงค์ / เหตุผลความจำเป็น -->
         <div class="card border-0 shadow-sm rounded-4 mb-4">
-          <div class="card-header bg-white border-bottom py-3 rounded-top-4 d-flex justify-content-between align-items-center">
-            <h6 class="fw-bold text-navy mb-0"><i class="bi bi-list-check me-2 text-primary"></i>รายละเอียดขออนุมัติและรายการพัสดุ (สูงสุด 5 รายการ)</h6>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Template: 1-5 รายการ</span>
+          <div class="card-header bg-white border-bottom py-3 rounded-top-4">
+            <h6 class="fw-bold text-navy mb-0"><i class="bi bi-chat-left-text-fill me-2 text-primary"></i>วัตถุประสงค์ / เหตุผลความจำเป็น</h6>
           </div>
           <div class="card-body p-4">
-            <div class="mb-3">
-              <label id="objectiveLabel" class="form-label fw-bold">ขออนุมัติซื้อ (ระบุรายละเอียด/วัตถุประสงค์ว่าจะซื้ออะไร) <span class="text-danger">*</span></label>
-              <textarea id="objectiveInput" class="form-control" rows="2" placeholder="เช่น ซื้อวัสดุสำนักงานเพื่อใช้ในการจัดการเรียนการสอน..." required></textarea>
-            </div>
+            <label id="objectiveLabel" for="objectiveInput" class="form-label fw-bold">วัตถุประสงค์ / เหตุผลความจำเป็นในการขอซื้อ <span class="text-danger">*</span></label>
+            <textarea id="objectiveInput" class="form-control" rows="2" placeholder="เช่น เพื่อใช้ในการจัดการเรียนการสอน..." required></textarea>
+          </div>
+        </div>
 
+<!-- รายละเอียดพัสดุ (1-4 รายการ) -->
+<div class="card-header bg-white border-bottom py-3 rounded-top-4 d-flex justify-content-between align-items-center">
+  <h6 class="fw-bold text-navy mb-0"><i class="bi bi-list-check me-2 text-primary"></i>รายละเอียดพัสดุ (<span id="maxItemsHeaderText">สูงสุด 4 รายการ</span>)</h6>
+  <span id="templateRangeBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle">Template: 1-4 รายการ</span>
+</div>
+          <div class="card-body p-4">
             <div class="table-responsive">
               <table class="table table-bordered align-middle mb-2">
                 <thead class="table-light text-center">
                   <tr>
-                    <th style="width: 60px;">ลำดับ</th>
+                    <th style="width: 55px;">ลำดับ</th>
                     <th>รายการที่ขอซื้อ / ขอจ้าง <span class="text-danger">*</span></th>
-                    <th style="width: 140px;">จำนวน <span class="text-danger">*</span></th>
-                    <th style="width: 150px;">หน่วยนับ <span class="text-danger">*</span></th>
-                    <th style="width: 60px;">ลบ</th>
+                    <th style="width: 110px;">จำนวน <span class="text-danger">*</span></th>
+                    <th style="width: 120px;">หน่วยนับ <span class="text-danger">*</span></th>
+                    <th style="width: 135px;">ราคา/หน่วย <small class="text-muted fw-normal">(ถ้าทราบ)</small></th>
+                    <th style="width: 145px;">รวมราคา</th>
+                    <th style="width: 55px;">ลบ</th>
                   </tr>
                 </thead>
                 <tbody id="prItemsBody"></tbody>
+                <tfoot class="table-light">
+                  <tr>
+                    <td colspan="5" class="text-end fw-bold">รวมเป็นเงินทั้งสิ้น (บาท):</td>
+                    <td class="text-end fw-bold text-primary" id="prGrandTotalDisplay">-</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
 
             <div class="d-flex justify-content-between align-items-center">
               <button type="button" id="btnAddItemRow" class="btn btn-outline-primary btn-sm fw-bold" onclick="addPrItemRow()">
-                <i class="bi bi-plus-lg me-1"></i> เพิ่มรายการ (สูงสุด 5 รายการ)
+                <i class="bi bi-plus-lg me-1"></i> เพิ่มรายการ
               </button>
-              <small class="text-muted">จำนวนรายการปัจจุบัน: <strong id="itemCountDisplay">1</strong> / 5 รายการ</small>
+              <small class="text-muted">จำนวนรายการปัจจุบัน: <strong id="itemCountDisplay">1</strong> / <span id="maxItemsFooterText">4</span> รายการ</small>
             </div>
           </div>
         </div>
@@ -240,12 +280,12 @@
         <!-- ข้อมูลผู้ขอซื้อ / ผู้ขอจ้าง -->
         <div class="card border-0 shadow-sm rounded-4 mb-4">
           <div class="card-header bg-white border-bottom py-3 rounded-top-4">
-            <h6 class="fw-bold text-navy mb-0"><i class="bi bi-person-badge-fill me-2 text-primary"></i>ข้อมูลผู้ขอซื้อ / ผู้ขอจ้าง</h6>
+            <h6 class="fw-bold text-navy mb-0"><i class="bi bi-person-badge-fill me-2 text-primary"></i>ข้อมูลผู้ขอซื้อ/ผู้ขอจ้าง</h6>
           </div>
           <div class="card-body p-4">
             <div class="row g-3">
               <div class="col-md-6">
-                <label id="prNameLabel" class="form-label fw-bold">ชื่อผู้ขอซื้อ ({{pr_name}}) <span class="text-danger">*</span></label>
+                <label id="prNameLabel" class="form-label fw-bold">ชื่อผู้ขอซื้อ <span class="text-danger">*</span></label>
                 <input type="text" id="prNameInput" class="form-control" required>
               </div>
               <div class="col-md-6">
@@ -278,14 +318,11 @@
         </div>
         <div class="modal-body text-center p-4">
           <div class="mb-2 text-muted">เลขที่ทะเบียนคุมขอซื้อ/ขอจ้าง</div>
-          <div id="modalPrNoDisplay" class="display-6 fw-bold text-navy mb-3">กภ0001/70</div>
-          <p class="small text-muted mb-4">บันทึกข้อมูลลงประวัติเรียบร้อยแล้ว สามารถเปิดเอกสารหรือดาวน์โหลด PDF ได้ทันที</p>
+          <div id="modalPrNoDisplay" class="display-6 fw-bold text-navy mb-3">กภ1.0001/70</div>
+          <p class="small text-muted mb-4">บันทึกข้อมูลลงประวัติเรียบร้อยแล้ว สามารถเปิดเอกสารใน Google Docs ได้ทันที</p>
           <div class="d-grid gap-2">
             <a id="btnOpenGoogleDoc" href="#" target="_blank" class="btn btn-primary btn-lg fw-bold">
               <i class="bi bi-file-earmark-text me-2"></i> เปิดแก้ไขใน Google Docs
-            </a>
-            <a id="btnOpenPdfDoc" href="#" target="_blank" class="btn btn-outline-danger fw-bold">
-              <i class="bi bi-file-earmark-pdf me-2"></i> ดาวน์โหลด / พิมพ์ PDF
             </a>
           </div>
         </div>
@@ -324,7 +361,7 @@
     </div>
   </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-  <script type="module" src="js/pr.js?v=09122026-v7"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script type="module" src="js/pr.js?v=10122026-v24"></script>
 </body>
 </html>

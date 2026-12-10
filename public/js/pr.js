@@ -15,16 +15,47 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // ============================================================================
-// ⚙️ CONFIGURATION
+// ⚙️ CONFIGURATION & TEMPLATE ROUTING
 // ============================================================================
 const GAS_DOC_MICROSERVICE_URL = "https://script.google.com/macros/s/AKfycbwX653dlaUHJmpcq6y-UOYJlDkN7u7UZhGeqRV-egjEtMEDUk1O-EWm6Db7ZbD66HkAxQ/exec";
 const INTERNAL_SECRET_KEY = "witchachaiyakul";
 
-// Template ID สำหรับ ฝ่าย และ กลุ่มสาระ (1-5 รายการ)
-const TEMPLATE_DIV_1_5 = "1xk5wH_1utSuFZzeX7vnefPTpj_kiBHPg0MPgE5pvwow";
-const MAX_PR_ITEMS = 5;
+// ตารางจับคู่ Template หมวด 1. วัสดุสำนักงาน (สูงสุด 105 รายการ)
+const OFFICE_TEMPLATES = [
+  { max: 10,  label: "1-10 รายการ",  id: "1icMns0-Df6-kCgbFo9zu--RTEvs1WKkME8jp5ZBDZrg" },
+  { max: 24,  label: "1-24 รายการ",  id: "1naMksBIarHXm4sC5EZfBGV0GWSh1KfWQBlt44QR80v8" },
+  { max: 42,  label: "1-42 รายการ",  id: "1nvUp3Z-K4C8am2IJxtenU5HuKfuSG3eZAwv2ZXfG-jY" },
+  { max: 56,  label: "1-56 รายการ",  id: "1C2Ffa4m3xo89ru9B4Auzf54aLW4-2fEfy52eN83ms6I" },
+  { max: 74,  label: "1-74 รายการ",  id: "1M5sOxoUIEwRFS8aQCbWVqPOvf076sttiKGLDsYZ-yMg" },
+  { max: 88,  label: "1-88 รายการ",  id: "1iKOfgPCS33lmmymNkXcQrtEpr0eoKKnYLr3PxV13i8Q" },
+  { max: 105, label: "1-105 รายการ", id: "15spV2AGoQy_K5OH10jYSgcIJbJbjyXBkPOYyD16aBnc" }
+];
 
-// ลำดับ 5 กลุ่มบริหารงานตามแผนงบประมาณ
+// ตารางจับคู่ Template หมวด 2. ฝ่าย หรือ 3. กลุ่มสาระ (สูงสุด 94 รายการ)
+const DIV_TEMPLATES = [
+  { max: 4,  label: "1-4 รายการ",  id: "1xk5wH_1utSuFZzeX7vnefPTpj_kiBHPg0MPgE5pvwow" },
+  { max: 18, label: "1-18 รายการ", id: "1yZQpjpZafsDxsOKtyQX86LZAYhZ1Iwu4SjNKsUjtVz8" },
+  { max: 34, label: "1-34 รายการ", id: "1-_eDbYth1GSpacgsrjR6IcCHwJqB58oyLOzRMUscWLE" },
+  { max: 54, label: "1-54 รายการ", id: "1_Mjhgl9RL5Al3LGnaWwNcmuZHoMRkS1kLXLs7c33Lc0" },
+  { max: 64, label: "1-64 รายการ", id: "12Nk2i4zdfVTRgxPkQwZpBr3UkoYw8oU-7mkdEMe24rM" },
+  { max: 84, label: "1-84 รายการ", id: "1auaxmgbK30Q2qQxwdV7W5qHiYZ8BuunMIJWah7o1P30" },
+  { max: 94, label: "1-94 รายการ", id: "10c4kQ35RNV-brzTj2FehX2bUlFw8EYhxrMQGtbsDUwY" }
+];
+
+// คืนค่าเพดานสูงสุดของหมวดที่เลือก (วัสดุสำนักงาน = 105, ฝ่าย/กลุ่มสาระ = 94)
+function getMaxItemsForCategory(category) {
+  const cat = category || document.querySelector('input[name="prCategory"]:checked')?.value || "";
+  return cat === "office" ? 105 : 94;
+}
+
+// เลือก Template ที่ตรงกับหมวดและจำนวนรายการแบบไม่ซ้อนทับ (เช่น 10 -> 1-10, 11 -> 1-24)
+function resolveTemplateConfig(category, itemCount) {
+  const list = category === "office" ? OFFICE_TEMPLATES : DIV_TEMPLATES;
+  const count = Math.max(1, Number(itemCount) || 1);
+  return list.find((t) => count <= t.max) || list[list.length - 1];
+}
+
+// ลำดับ 4 กลุ่มบริหารงานตามแผนงบประมาณ
 const STANDARD_DIVISIONS = [
   "วิชาการ",
   "บริหารทั่วไป",
@@ -66,31 +97,46 @@ function escapeHtml(str) {
 // ============================================================================
 // 🚀 1. INITIALIZATION
 // ============================================================================
-async function initPrPage() {
-  initCurrentUser();
-  renderInitialItemRows();
-  resetPrForm();
-  await Promise.all([loadBudgetPlans(), loadCommittees()]);
+function cleanPositionTitle(rawPos) {
+  return String(rawPos || "").split("/")[0].trim();
 }
 
 function initCurrentUser() {
   try {
+    let userObj = null;
     const raw = sessionStorage.getItem("kbs_user");
     if (raw) {
-      currentUser = JSON.parse(raw);
+      userObj = JSON.parse(raw);
+    } else {
+      const portalRaw = localStorage.getItem("kbs_user_session");
+      if (portalRaw) userObj = JSON.parse(portalRaw)?.user || null;
+    }
+
+    if (userObj) {
+      currentUser = userObj;
+      const cleanPos = cleanPositionTitle(currentUser.position || currentUser.pos);
+
       const nameElem = document.getElementById("headerUserName");
       const posElem = document.getElementById("headerUserPosition");
       if (nameElem) nameElem.textContent = currentUser.name || "ผู้ใช้งาน";
-      if (posElem) posElem.textContent = `ตำแหน่ง: ${currentUser.position || currentUser.pos || "-"}`;
+      if (posElem) posElem.textContent = `ตำแหน่ง: ${cleanPos || "-"}`;
 
       const prNameInput = document.getElementById("prNameInput");
       const prPosInput = document.getElementById("prPosInput");
       if (prNameInput && !prNameInput.value) prNameInput.value = currentUser.name || "";
-      if (prPosInput && !prPosInput.value) prPosInput.value = currentUser.position || currentUser.pos || "";
+      if (prPosInput && !prPosInput.value) prPosInput.value = cleanPos;
     }
   } catch (e) {
     console.warn("⚠️ อ่านข้อมูลผู้ใช้งานไม่สำเร็จ:", e);
   }
+}
+
+async function initPrPage() {
+  renderInitialItemRows();
+  resetPrForm();
+  initPrDatePicker();
+  initCurrentUser(); // ต้องเรียกหลัง resetPrForm() เสมอ เพื่อไม่ให้ชื่อผู้ขอถูกล้าง
+  await Promise.all([loadBudgetPlans(), loadCommittees()]);
 }
 
 if (document.readyState === "loading") {
@@ -104,23 +150,38 @@ if (document.readyState === "loading") {
 // ============================================================================
 export function handlePrTypeChange() {
   const checkedType = document.querySelector('input[name="prType"]:checked');
+  const subjectStep = document.getElementById("prSubjectStepSection");
   const categoryStep = document.getElementById("categoryStepSection");
+
   if (!checkedType) {
+    subjectStep?.classList.add("d-none");
     categoryStep?.classList.add("d-none");
     return;
   }
 
+  // แสดงช่องกรอก "ขอซื้อ/ขอจ้างอะไร" และตัวเลือก "หน่วยงาน/รายการ"
+  subjectStep?.classList.remove("d-none");
   categoryStep?.classList.remove("d-none");
 
-  const prType = checkedType.value;
+  const prType = checkedType.value; // "ซื้อ" หรือ "จ้าง"
+  const subjectLabel = document.getElementById("prSubjectLabel");
+  const subjectInput = document.getElementById("prSubjectInput");
   const objLabel = document.getElementById("objectiveLabel");
   const prNameLabel = document.getElementById("prNameLabel");
 
+  if (subjectLabel) {
+    subjectLabel.innerHTML = `<i class="bi bi-2-circle-fill me-1 text-primary"></i> ขอ${prType}อะไร <span class="text-danger">*</span>`;
+  }
+  if (subjectInput) {
+    subjectInput.placeholder = prType === "จ้าง"
+      ? "ระบุชื่อเรื่องหรือสิ่งที่ต้องการขอจ้าง เช่น จ้างเหมาบริการ, จ้างซ่อมแซม..."
+      : "ระบุชื่อเรื่องหรือสิ่งที่ต้องการขอซื้อ เช่น วัสดุสำนักงาน, วัสดุวิทยาศาสตร์...";
+  }
   if (objLabel) {
-    objLabel.innerHTML = `ขออนุมัติ${prType} (ระบุรายละเอียด/วัตถุประสงค์ว่าจะ${prType}อะไร) <span class="text-danger">*</span>`;
+    objLabel.innerHTML = `วัตถุประสงค์ / เหตุผลความจำเป็นในการขอ${prType} <span class="text-danger">*</span>`;
   }
   if (prNameLabel) {
-    prNameLabel.innerHTML = `ชื่อผู้ขอ${prType} ({{pr_name}}) <span class="text-danger">*</span>`;
+    prNameLabel.innerHTML = `ชื่อผู้ขอ${prType}<span class="text-danger">*</span>`;
   }
 }
 
@@ -150,7 +211,7 @@ export function handleCategoryChange() {
   if (actSelect) actSelect.required = true;
 
   if (category === "office") {
-    // 1. วัสดุสำนักงาน: ซ่อนช่องเลือกฝ่าย แล้วโหลดโครงการ 70147 กับ 2 กิจกรรมให้อัตโนมัติ
+    // 1. วัสดุสำนักงาน: ซ่อนช่องเลือกฝ่าย แล้วโหลดโครงการและกิจกรรมให้อัตโนมัติ
     officeNotice?.classList.remove("d-none");
     orgUnitCol?.classList.add("d-none");
     if (orgSelect) {
@@ -183,6 +244,26 @@ export function handleCategoryChange() {
     }
 
     populateOrgUnitDropdown(category);
+  }
+
+  // ปรับจำนวนรายการสูงสุดตามหมวด (วัสดุสำนักงาน 10 รายการ / อื่นๆ 4 รายการ)
+// ปรับจำนวนรายการสูงสุดตามหมวด (วัสดุสำนักงาน 105 รายการ / ฝ่าย-กลุ่มสาระ 94 รายการ)
+  const maxItems = getMaxItemsForCategory(category);
+  const maxHeaderEl = document.getElementById("maxItemsHeaderText");
+  const maxFooterEl = document.getElementById("maxItemsFooterText");
+
+  if (maxHeaderEl) maxHeaderEl.textContent = `สูงสุด ${maxItems} รายการ`;
+  if (maxFooterEl) maxFooterEl.textContent = String(maxItems);
+
+  // หากสลับจากวัสดุสำนักงาน (เกิน 94 แถว) ไปหมวดอื่น (สูงสุด 94 แถว) ให้ตัดส่วนเกินออก
+  const tbody = document.getElementById("prItemsBody");
+  if (tbody) {
+    const rows = tbody.querySelectorAll("tr");
+    for (let i = rows.length - 1; i >= maxItems; i--) {
+      rows[i].remove();
+    }
+    refreshItemRowNumbers();
+    if (typeof calculatePrItemTotals === "function") calculatePrItemTotals();
   }
 }
 
@@ -401,31 +482,76 @@ function resetActivityExtraInfo() {
 // ============================================================================
 // 🧠 3. RESOLVE METADATA (committeed, division_title, officer)
 // ============================================================================
-function resolveDivisionMetadata(divisionName) {
+function resolveDivisionMetadata(divisionName, subjectGroupName = "") {
   const divStr = String(divisionName || "").trim();
+  const subGrpStr = String(subjectGroupName || "").trim();
+
   let divPrefix = "รองผู้อำนวยการกลุ่มบริหารงาน";
   if (divStr.includes("กิจการนักเรียน")) {
     divPrefix = "ครูปฏิบัติหน้าที่รองผู้อำนวยการกลุ่มบริหารงาน";
   }
   const divisionTitle = divStr ? `${divPrefix}${divStr}` : "";
 
-  let committeed = "";
-  if (divStr.includes("บุคคล")) committeed = "ว่าที่ร้อยตรีศรายุทธ พงค์ทองเมือง";
-  else if (divStr.includes("วิชาการ")) committeed = "นางคนึงนิตย์ แฉล้มรักษ์";
-  else if (divStr.includes("งบประมาณ")) committeed = "นางสาวสุทธิดา ธนบัตร";
-  else if (divStr.includes("บริหารทั่วไป")) committeed = "นายวัชระ เปียกบุตร";
-  else if (divStr.includes("กิจการนักเรียน")) committeed = "นายจีรพจน์ ทองขาว";
+  // 1. รองผู้อำนวยการกลุ่มบริหารงาน ({{committees}})
+  let committees = "";
+  if (divStr.includes("บุคคล")) committees = "ว่าที่ร้อยตรีศรายุทธ พงค์ทองเมือง";
+  else if (divStr.includes("วิชาการ")) committees = "นางคนึงนิตย์ แฉล้มรักษ์";
+  else if (divStr.includes("งบประมาณ")) committees = "นางสาวสุทธิดา ธนบัตร";
+  else if (divStr.includes("บริหารทั่วไป")) committees = "นายวัชระ เปียกบุตร";
+  else if (divStr.includes("กิจการนักเรียน")) committees = "นายจีรพจน์ ทองขาว";
 
-  let officer = "";
-  if (divStr) {
-    for (const c of allCommittees) {
-      if (!c.officer) continue;
-      const assignedDivs = Array.isArray(c.officer)
-        ? c.officer.map((d) => String(d).trim())
-        : String(c.officer).split(",").map((d) => d.trim());
-      if (assignedDivs.includes(divStr)) {
-        officer = c.name || c.comm_name || "";
-        break;
+  // 2. ชื่อหัวหน้ากลุ่มบริหารงาน ({{head}}), วิทยฐานะ ({{head_pos}}) และตำแหน่ง ({{head_sub}})
+  let headName = "";
+  let headPos = "";
+  const headSubTitle = divStr ? `หัวหน้างานกลุ่มบริหาร${divStr}` : "";
+
+  if (divStr.includes("บริหารทั่วไป")) {
+    headName = "นายนัฒพล เทียบแก้ว";
+    headPos = "ชำนาญการ";
+  } else if (divStr.includes("งบประมาณ")) {
+    headName = "นางพรทิพย์ คงมาก";
+    headPos = "ชำนาญการพิเศษ";
+  } else if (divStr.includes("วิชาการ")) {
+    headName = "นางสาวอารมณ์ หยีหาสัน";
+    headPos = "ชำนาญการพิเศษ";
+  } else if (divStr.includes("บุคคล")) {
+    headName = "นางณัฐปภัสร์ จันท์เสถียร";
+    headPos = "ชำนาญการพิเศษ";
+  }
+
+  // 3. ตรวจสอบข้อมูลอัปเดตจาก Firestore (committees) และชื่อหัวหน้ากลุ่มสาระ
+  let headGroup = "";
+  if (Array.isArray(allCommittees)) {
+    if (divStr) {
+      const matchedExec = allCommittees.find((c) => {
+        const hDiv = String(c.head_division || "").trim();
+        return hDiv && (hDiv === divStr || hDiv.includes(divStr));
+      });
+      if (matchedExec) {
+        const dbName = String(matchedExec.name || matchedExec.comm_name || "").trim();
+        if (dbName) committees = dbName;
+      }
+
+      const matchedSub = allCommittees.find((c) => {
+        const hsDiv = String(c.head_sub_division || "").trim();
+        return hsDiv && (hsDiv === divStr || hsDiv.includes(divStr));
+      });
+      if (matchedSub) {
+        const dbSubName = String(matchedSub.name || matchedSub.comm_name || "").trim();
+        if (dbSubName) {
+          headName = dbSubName;
+          headPos = cleanPositionTitle(matchedSub.pay_position || matchedSub.pos || headPos) || headPos;
+        }
+      }
+    }
+
+    if (subGrpStr) {
+      const matchedGroupHead = allCommittees.find((c) => {
+        const hg = String(c.head_group || c.head_subject_group || "").trim();
+        return hg && (hg === subGrpStr || hg.includes(subGrpStr));
+      });
+      if (matchedGroupHead) {
+        headGroup = String(matchedGroupHead.name || matchedGroupHead.comm_name || "").trim();
       }
     }
   }
@@ -435,20 +561,27 @@ function resolveDivisionMetadata(divisionName) {
     division_prefix: divPrefix,
     division_title: divisionTitle,
     full_division: divisionTitle,
-    committeed: committeed,
-    committee: committeed,
-    officer: officer
+    committeed: committees,
+    committee: committees,
+    committees: committees,
+    head: headGroup || headName, // {{head}} -> ชื่อหัวหน้ากลุ่มบริหารงาน / หัวหน้ากลุ่มสาระ
+    head_pos: headPos,           // วิทยฐานะ เช่น ชำนาญการพิเศษ
+    head_sub: headSubTitle       // {{head_sub}} -> ตำแหน่ง เช่น หัวหน้างานกลุ่มบริหารวิชาการ
   };
 }
 
-function updateAutoDivisionInfo(divisionName) {
-  const meta = resolveDivisionMetadata(divisionName);
+function updateAutoDivisionInfo(divisionName, subjectGroupName = "") {
+  const meta = resolveDivisionMetadata(divisionName, subjectGroupName);
+  const elHeadName = document.getElementById("dispHeadName");
+  const elHeadPos = document.getElementById("dispHeadPos");
+  const elHeadSub = document.getElementById("dispHeadSub");
   const elComm = document.getElementById("dispCommitteed");
-  const elOff = document.getElementById("dispOfficer");
   const elTitle = document.getElementById("dispDivisionTitle");
 
-  if (elComm) elComm.textContent = meta.committeed || "-";
-  if (elOff) elOff.textContent = meta.officer || "-";
+  if (elHeadName) elHeadName.textContent = meta.head || "-";
+  if (elHeadPos) elHeadPos.textContent = meta.head_pos || "-";
+  if (elHeadSub) elHeadSub.textContent = meta.head_sub || "-";
+  if (elComm) elComm.textContent = meta.committees || "-";
   if (elTitle) elTitle.textContent = meta.division_title || "-";
 }
 
@@ -466,11 +599,16 @@ export function addPrItemRow(itemData = null) {
   const tbody = document.getElementById("prItemsBody");
   if (!tbody) return;
 
+  const maxItems = getMaxItemsForCategory();
   const currentCount = tbody.querySelectorAll("tr").length;
-  if (currentCount >= MAX_PR_ITEMS) {
-    alert(`⚠️ Template ปัจจุบันรองรับสูงสุด ${MAX_PR_ITEMS} รายการครับ`);
+  if (currentCount >= maxItems) {
+    alert(`⚠️ หมวดนี้รองรับสูงสุด ${maxItems} รายการครับ`);
     return;
   }
+
+  const priceVal = itemData?.price !== undefined && itemData?.price !== null && itemData?.price !== "" && Number(itemData.price) > 0
+    ? itemData.price
+    : "";
 
   const tr = document.createElement("tr");
   tr.innerHTML = `
@@ -479,10 +617,16 @@ export function addPrItemRow(itemData = null) {
       <input type="text" class="form-control item-name" placeholder="ระบุรายการพัสดุ / งานจ้าง" value="${escapeHtml(itemData?.name || "")}" required>
     </td>
     <td>
-      <input type="number" step="any" min="0.01" class="form-control text-end item-qty" placeholder="จำนวน" value="${escapeHtml(itemData?.qty || "")}" required>
+      <input type="number" step="any" min="0.01" class="form-control text-end item-qty" placeholder="จำนวน" value="${escapeHtml(itemData?.qty || "")}" oninput="calculatePrItemTotals()" required>
     </td>
     <td>
-      <input type="text" class="form-control item-unit" placeholder="เช่น อัน, กล่อง, งาน" value="${escapeHtml(itemData?.unit || "")}" required>
+      <input type="text" class="form-control item-unit" placeholder="เช่น อัน, กล่อง" value="${escapeHtml(itemData?.unit || "")}" required>
+    </td>
+    <td>
+      <input type="number" step="any" min="0" class="form-control text-end item-price" placeholder="ไม่บังคับ" value="${escapeHtml(priceVal)}" oninput="calculatePrItemTotals()">
+    </td>
+    <td>
+      <input type="text" class="form-control text-end bg-light item-total" placeholder="-" readonly tabindex="-1">
     </td>
     <td class="text-center">
       <button type="button" class="btn btn-outline-danger btn-sm" onclick="removePrItemRow(this)">
@@ -492,6 +636,7 @@ export function addPrItemRow(itemData = null) {
   `;
   tbody.appendChild(tr);
   refreshItemRowNumbers();
+  if (typeof calculatePrItemTotals === "function") calculatePrItemTotals();
 }
 
 export function removePrItemRow(btn) {
@@ -503,12 +648,54 @@ export function removePrItemRow(btn) {
   }
   btn.closest("tr")?.remove();
   refreshItemRowNumbers();
+  calculatePrItemTotals();
+}
+
+export function calculatePrItemTotals() {
+  const tbody = document.getElementById("prItemsBody");
+  if (!tbody) return 0;
+
+  let grandTotal = 0;
+  let hasAnyPrice = false;
+
+  tbody.querySelectorAll("tr").forEach((tr) => {
+    const qty = parseFloat(tr.querySelector(".item-qty")?.value || "0") || 0;
+    const priceRaw = tr.querySelector(".item-price")?.value ?? "";
+    const price = parseFloat(priceRaw);
+    const totalInput = tr.querySelector(".item-total");
+
+    if (priceRaw !== "" && !isNaN(price) && price > 0) {
+      hasAnyPrice = true;
+      const lineTotal = qty * price;
+      grandTotal += lineTotal;
+      if (totalInput) {
+        totalInput.value = lineTotal > 0
+          ? lineTotal.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          : "";
+      }
+    } else {
+      if (totalInput) totalInput.value = "";
+    }
+  });
+
+  const grandDisp = document.getElementById("prGrandTotalDisplay");
+  if (grandDisp) {
+    grandDisp.textContent = hasAnyPrice && grandTotal > 0
+      ? grandTotal.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "-";
+  }
+
+  return grandTotal;
 }
 
 function refreshItemRowNumbers() {
   const tbody = document.getElementById("prItemsBody");
   if (!tbody) return;
+
+  const category = document.querySelector('input[name="prCategory"]:checked')?.value || "";
+  const maxItems = getMaxItemsForCategory(category);
   const rows = tbody.querySelectorAll("tr");
+
   rows.forEach((tr, idx) => {
     const cell = tr.querySelector(".row-index");
     if (cell) cell.textContent = idx + 1;
@@ -517,10 +704,16 @@ function refreshItemRowNumbers() {
   const countDisp = document.getElementById("itemCountDisplay");
   if (countDisp) countDisp.textContent = rows.length;
 
-  const btnAdd = document.getElementById("btnAddItemRow");
-  if (btnAdd) btnAdd.disabled = rows.length >= MAX_PR_ITEMS;
-}
+  // อัปเดตป้ายบอกชุด Template ที่ระบบกำลังเลือกใช้ตามจำนวนแถวปัจจุบัน
+  const activeTpl = resolveTemplateConfig(category, rows.length);
+  const maxBadgeEl = document.getElementById("templateRangeBadge");
+  if (maxBadgeEl) {
+    maxBadgeEl.textContent = `Template: ${activeTpl.label}`;
+  }
 
+  const btnAdd = document.getElementById("btnAddItemRow");
+  if (btnAdd) btnAdd.disabled = rows.length >= maxItems;
+}
 // ============================================================================
 // 🔢 5. RUNNING NUMBER GENERATOR (กภ0001/70 - รวมซื้อและจ้างตามปีงบประมาณ)
 // ============================================================================
@@ -531,35 +724,94 @@ function getThaiFiscalYearTwoDigits(dateObj = new Date()) {
   return String(fiscalYearBE).slice(-2);
 }
 
-async function generateNextPrNumber() {
-  const fyTwoDigits = getThaiFiscalYearTwoDigits(new Date());
-  const counterDocId = `pr_${fyTwoDigits}`;
-  const counterRef = doc(db, "log_no", counterDocId);
-
-  return await runTransaction(db, async (transaction) => {
-    const snap = await transaction.get(counterRef);
-    let nextSeq = 1;
-    if (snap.exists()) {
-      nextSeq = Number(snap.data().last_number || 0) + 1;
-    }
-
-    transaction.set(counterRef, {
-      last_number: nextSeq,
-      fiscal_year: fyTwoDigits,
-      updated_at: serverTimestamp()
-    }, { merge: true });
-
-    const paddedSeq = String(nextSeq).padStart(4, "0");
-    return `กภ${paddedSeq}/${fyTwoDigits}`;
-  });
-}
-
 function formatThaiDateFull(dateObj = new Date()) {
   const thaiMonths = [
     "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
     "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
   ];
   return `${dateObj.getDate()} ${thaiMonths[dateObj.getMonth()]} พ.ศ. ${dateObj.getFullYear() + 543}`;
+}
+
+function formatThaiDateBE(isoDateStr) {
+  if (!isoDateStr) return "";
+  const parts = String(isoDateStr).split("-");
+  if (parts.length !== 3) return isoDateStr;
+  const thaiMonths = [
+    "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+    "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+  ];
+  const day = parseInt(parts[2], 10);
+  const month = thaiMonths[parseInt(parts[1], 10) - 1] || "";
+  const yearBE = parseInt(parts[0], 10) + 543;
+  return `${day} ${month} ${yearBE}`;
+}
+
+function setPrDatePickerValue(dateInput = new Date()) {
+  const displayEl = document.getElementById("prDateDisplay");
+  const isoEl = document.getElementById("prDateIso");
+  if (!displayEl || !isoEl) return;
+
+  let d = dateInput instanceof Date ? dateInput : new Date();
+  if (typeof dateInput === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
+    const [y, m, day] = dateInput.trim().split("-").map(Number);
+    d = new Date(y, m - 1, day);
+  }
+  if (isNaN(d.getTime())) d = new Date();
+
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const isoStr = `${yyyy}-${mm}-${dd}`;
+  const beStr = `${dd}/${mm}/${yyyy + 543}`;
+
+  isoEl.value = isoStr;
+  if (displayEl._flatpickr) {
+    displayEl._flatpickr.setDate(d, false);
+  }
+  displayEl.value = beStr;
+}
+
+function initPrDatePicker() {
+  const displayEl = document.getElementById("prDateDisplay");
+  if (!displayEl || typeof flatpickr !== "function") return;
+
+  flatpickr(displayEl, {
+    locale: "th",
+    dateFormat: "d/m/Y",
+    allowInput: false,
+    defaultDate: new Date(),
+    onReady: function (selectedDates, dateStr, instance) {
+      if (selectedDates.length > 0) {
+        const d = selectedDates[0];
+        instance.input.value = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear() + 543}`;
+      }
+      if (instance.currentYearElement) {
+        instance.currentYearElement.value = instance.currentYear + 543;
+      }
+    },
+    onYearChange: function (selectedDates, dateStr, instance) {
+      if (instance.currentYearElement) {
+        instance.currentYearElement.value = instance.currentYear + 543;
+      }
+    },
+    onMonthChange: function (selectedDates, dateStr, instance) {
+      if (instance.currentYearElement) {
+        instance.currentYearElement.value = instance.currentYear + 543;
+      }
+    },
+    onChange: function (selectedDates, dateStr, instance) {
+      if (selectedDates.length > 0) {
+        const d = selectedDates[0];
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        document.getElementById("prDateIso").value = `${yyyy}-${mm}-${dd}`;
+        instance.input.value = `${dd}/${mm}/${yyyy + 543}`;
+      }
+    }
+  });
+
+  setPrDatePickerValue(new Date());
 }
 
 // ============================================================================
@@ -572,6 +824,27 @@ export async function submitPrForm() {
   if (!prType || !category) {
     alert("❌ กรุณาเลือกประเภทการดำเนินการและหมวดหน่วยงานให้ครบถ้วน");
     return;
+  }
+
+  const prSubject = String(document.getElementById("prSubjectInput")?.value || "").trim();
+  if (!prSubject) {
+    alert(`❌ กรุณาระบุว่าขอ${prType}อะไร`);
+    document.getElementById("prSubjectInput")?.focus();
+    return;
+  }
+
+  // อ่านวันที่ขอซื้อ/ขอจ้าง และแปลงเป็นรูปแบบ พ.ศ. ภาษาไทย สำหรับ {{pr_date}}
+  const prDateIso = document.getElementById("prDateIso")?.value.trim() || "";
+  let prDateThai = "";
+  if (prDateIso && /^\d{4}-\d{2}-\d{2}$/.test(prDateIso)) {
+    const [y, m, d] = prDateIso.split("-").map(Number);
+    const thaiMonths = [
+      "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+      "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+    ];
+    prDateThai = `${d} ${thaiMonths[m - 1]} ${y + 543}`;
+  } else {
+    prDateThai = formatThaiDateFull(new Date());
   }
 
   const orgUnit = document.getElementById("orgUnitSelect")?.value || "";
@@ -589,15 +862,36 @@ export async function submitPrForm() {
 
   const objective = document.getElementById("objectiveInput")?.value.trim() || "";
   const prName = document.getElementById("prNameInput")?.value.trim() || "";
-  const prPos = document.getElementById("prPosInput")?.value.trim() || "";
+  const prPos = cleanPositionTitle(document.getElementById("prPosInput")?.value);
 
+  // อ่านรายการพัสดุทั้งหมดที่กรอก (วัสดุสำนักงานสูงสุด 105 / ฝ่าย-กลุ่มสาระสูงสุด 94)
   const items = [];
+  let grandTotal = 0;
+  let hasAnyPrice = false;
+
   document.querySelectorAll("#prItemsBody tr").forEach((tr, idx) => {
     const name = tr.querySelector(".item-name")?.value.trim() || "";
-    const qty = tr.querySelector(".item-qty")?.value.trim() || "";
+    const qtyRaw = tr.querySelector(".item-qty")?.value.trim() || "";
+    const qty = parseFloat(qtyRaw) || 0;
     const unit = tr.querySelector(".item-unit")?.value.trim() || "";
+    const priceRaw = tr.querySelector(".item-price")?.value.trim() || "";
+    const price = priceRaw !== "" ? (parseFloat(priceRaw) || 0) : null;
+    const amount = (price !== null && price > 0) ? Number((qty * price).toFixed(2)) : null;
+
+    if (amount !== null && amount > 0) {
+      hasAnyPrice = true;
+      grandTotal += amount;
+    }
+
     if (name) {
-      items.push({ no: idx + 1, name, qty, unit });
+      items.push({
+        no: idx + 1,
+        name,
+        qty: qtyRaw,
+        unit,
+        price,
+        amount
+      });
     }
   });
 
@@ -606,11 +900,17 @@ export async function submitPrForm() {
     return;
   }
 
+  const maxAllowed = getMaxItemsForCategory(category);
+  if (items.length > maxAllowed) {
+    alert(`❌ หมวดนี้รองรับสูงสุด ${maxAllowed} รายการ (ปัจจุบันมี ${items.length} รายการ)`);
+    return;
+  }
+
   const btnSubmit = document.getElementById("btnSubmitPr");
   const originalBtnHtml = btnSubmit ? btnSubmit.innerHTML : "";
   if (btnSubmit) {
     btnSubmit.disabled = true;
-    btnSubmit.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>กำลังออกเลข กภ และสร้างเอกสาร...`;
+    btnSubmit.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>กำลังออกเลข กภ1 และสร้างเอกสาร...`;
   }
 
   try {
@@ -629,39 +929,79 @@ export async function submitPrForm() {
       ? orgUnit
       : (selectedActOpt?.dataset?.subjectGroup || "");
 
-    const divMeta = resolveDivisionMetadata(divisionName);
-    const thaiDateStr = formatThaiDateFull(new Date());
+    // กำหนดค่า {{department}} ตามหมวดที่เลือก
+    let departmentName = "";
+    if (category === "subject_group") {
+      const cleanSub = String(orgUnit || "").trim();
+      departmentName = cleanSub.startsWith("กลุ่มสาระการเรียนรู้")
+        ? cleanSub
+        : `กลุ่มสาระการเรียนรู้${cleanSub}`;
+    } else if (category === "division") {
+      departmentName = String(orgUnit || "").trim();
+    } else {
+      departmentName = String(orgUnit || divisionName || "").trim();
+    }
 
-    const itemVariables = {};
-    for (let i = 1; i <= MAX_PR_ITEMS; i++) {
+    const divMeta = resolveDivisionMetadata(divisionName, subjectGroupName);
+
+    // เลือก Template อัตโนมัติตามหมวดและจำนวนรายการจริง (1-105 หรือ 1-94)
+    const selectedTemplate = resolveTemplateConfig(category, items.length);
+    const selectedTemplateId = selectedTemplate.id;
+    const templateMaxSlots = selectedTemplate.max;
+
+    // เตรียมตัวแปรรายการตามจำนวนช่องของ Template ชุดนั้น (เพื่อล้าง {{...}} ในแถวที่ว่างด้วย)
+const itemVariables = {};
+    for (let i = 1; i <= templateMaxSlots; i++) {
       const it = items[i - 1];
+      const prVal = (it && it.price !== null && it.price > 0) ? it.price : "";
+      const spVal = (it && it.amount !== null && it.amount > 0) ? it.amount : "";
+      const qtyWithUnit = it ? [it.qty, it.unit].filter(Boolean).join(" ") : "";
+
+      itemVariables[`${i}`] = it ? String(i) : "";
+      itemVariables[`prlist${i}`] = it ? it.name : "";
+      itemVariables[`pqt${i}`] = qtyWithUnit;
+      itemVariables[`un${i}`] = it ? it.unit : "";
+      itemVariables[`ppu${i}`] = prVal;
+      itemVariables[`ptt${i}`] = spVal;
+
       itemVariables[`n${i}`] = it ? String(i) : "";
       itemVariables[`list${i}`] = it ? it.name : "";
       itemVariables[`qu${i}`] = it ? String(it.qty) : "";
-      itemVariables[`un${i}`] = it ? it.unit : "";
-
-      itemVariables[`item${i}`] = it ? it.name : "";
-      itemVariables[`qty${i}`] = it ? String(it.qty) : "";
-      itemVariables[`unit${i}`] = it ? it.unit : "";
+      itemVariables[`pr${i}`] = prVal;
+      itemVariables[`sp${i}`] = spVal;
     }
+
+    const finalTotal = hasAnyPrice && grandTotal > 0 ? Number(grandTotal.toFixed(2)) : "";
+    const finalBathtext = finalTotal !== "" && typeof convertToThaiBahtTextLocal === "function"
+      ? convertToThaiBahtTextLocal(finalTotal)
+      : "";
+
+    const resolvedCommittees = divMeta.committees || divMeta.committeed || "";
+    const resolvedHeadSub = divMeta.head_sub || "";
+    const resolvedHead = divMeta.head || resolvedHeadSub;
 
     const docData = {
       pr_no: prNo,
       PR_NO: prNo,
-      date: thaiDateStr,
+      pr_date: prDateThai,
+      date: prDateThai,
       PR_TYPE: prType,
       pr_type: prType,
       category: category,
       org_unit: orgUnit,
+      department: departmentName,
       subject_group: subjectGroupName,
 
-      division: divMeta.division,
-      division_prefix: divMeta.division_prefix,
-      division_title: divMeta.division_title,
-      full_division: divMeta.full_division,
-      committeed: divMeta.committeed,
-      committee: divMeta.committee,
-      officer: divMeta.officer,
+      division: divMeta.division || "",
+      division_prefix: divMeta.division_prefix || "",
+      division_title: divMeta.division_title || "",
+      full_division: divMeta.full_division || "",
+      committees: resolvedCommittees,
+      committeed: resolvedCommittees,
+      committee: resolvedCommittees,
+      head_sub: resolvedHeadSub,
+      head_pos: divMeta.head_pos || "",
+      head: resolvedHead,
 
       DB_director: "นางสาวเปรมฤดี จูหลง",
       head_officer: "นางสาวเปรมฤดี จูหลง",
@@ -673,21 +1013,29 @@ export async function submitPrForm() {
       activities: activityName,
       fund_type: fundType,
       responsible_person: responsiblePerson,
-      objective: objective,
+
+      objective: prSubject,
+      pr_subject: prSubject,
+      to: objective,
+      reason: objective,
 
       pr_name: prName,
+      pr_pos: prPos,
       pos_pr: prPos,
       buyer: prName,
       pos_buyer: prPos,
 
+      total: finalTotal,
+      bathtext: finalBathtext,
       itemCount: items.length,
+      templateMax: templateMaxSlots,
       ...itemVariables
     };
 
     const gasPayload = {
       secretKey: INTERNAL_SECRET_KEY,
       action: "generatePRDocFromTemplate",
-      templateId: TEMPLATE_DIV_1_5,
+      templateId: selectedTemplateId,
       docData: docData
     };
 
@@ -705,11 +1053,15 @@ export async function submitPrForm() {
     const prRecord = {
       pr_no: prNo,
       doc_key: docKey,
+      pr_date_iso: prDateIso,
+      pr_date: prDateThai,
       category: category,
       pr_type: prType,
       org_unit: orgUnit,
-      division: divMeta.division,
+      division: divMeta.division || "",
       subject_group: subjectGroupName,
+      pr_subject: prSubject,
+      subject: prSubject,
       plan_id: planId,
       project_id: projectId,
       project_name: projectName,
@@ -718,14 +1070,22 @@ export async function submitPrForm() {
       responsible_person: responsiblePerson,
       objective: objective,
       items: items,
+      total: finalTotal,
+      bathtext: finalBathtext,
       pr_name: prName,
+      pr_pos: prPos,
       pos_pr: prPos,
-      committeed: divMeta.committeed,
-      division_title: divMeta.division_title,
-      officer: divMeta.officer,
-      template_id: TEMPLATE_DIV_1_5,
+      committees: resolvedCommittees,
+      committeed: resolvedCommittees,
+      division_title: divMeta.division_title || "",
+      head_sub: resolvedHeadSub,
+      head_pos: divMeta.head_pos || "",
+      head: resolvedHead,
+      officer: divMeta.officer || "",
+      template_id: selectedTemplateId,
+      template_label: selectedTemplate.label,
       doc_url: resJson.docUrl || "",
-      pdf_url: resJson.pdfDownloadUrl || "",
+      department: departmentName,
       updated_at: serverTimestamp()
     };
 
@@ -739,7 +1099,7 @@ export async function submitPrForm() {
     if (typeof insertAuditLog === "function" && currentUser) {
       await insertAuditLog(
         editingPrNo ? "UPDATE_PR" : "CREATE_PR",
-        `${editingPrNo ? "แก้ไข" : "สร้าง"}บันทึกข้อความขอ${prType} เลขที่ ${prNo}`,
+        `${editingPrNo ? "แก้ไข" : "สร้าง"}บันทึกข้อความขอ${prType} เลขที่ ${prNo} (${selectedTemplate.label})`,
         currentUser
       );
     }
@@ -748,9 +1108,7 @@ export async function submitPrForm() {
     document.getElementById("modalPrNoDisplay").textContent = prNo;
 
     const btnDoc = document.getElementById("btnOpenGoogleDoc");
-    const btnPdf = document.getElementById("btnOpenPdfDoc");
     if (btnDoc) btnDoc.href = resJson.docUrl || "#";
-    if (btnPdf) btnPdf.href = resJson.pdfDownloadUrl || "#";
 
     const successModal = new bootstrap.Modal(document.getElementById("prSuccessModal"));
     successModal.show();
@@ -766,13 +1124,40 @@ export async function submitPrForm() {
   }
 }
 
+function convertToThaiBahtTextLocal(amount) {
+  const num = parseFloat(amount);
+  if (isNaN(num) || num <= 0) return "";
+  const txtNum = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+  const txtDigit = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน", "ล้าน"];
+  const [intPart, decPart] = num.toFixed(2).split(".");
+  const readInt = (str) => {
+    let res = "";
+    const len = str.length;
+    for (let i = 0; i < len; i++) {
+      const n = parseInt(str[i], 10);
+      const pos = (len - i - 1) % 6;
+      if (len - i - 1 > 0 && pos === 0 && i > 0) res += "ล้าน";
+      if (n !== 0) {
+        if (pos === 1 && n === 1) res += "สิบ";
+        else if (pos === 1 && n === 2) res += "ยี่สิบ";
+        else if (pos === 0 && n === 1 && len > 1 && str[i - 1] !== "0") res += "เอ็ด";
+        else res += txtNum[n] + txtDigit[pos];
+      }
+    }
+    return res;
+  };
+  let text = (parseInt(intPart, 10) === 0 ? "ศูนย์" : readInt(intPart)) + "บาท";
+  text += decPart === "00" ? "ถ้วน" : readInt(decPart) + "สตางค์";
+  return text;
+}
+
 // ============================================================================
 // 🔍 7. SEARCH, HISTORY & LOAD FOR EDITING
 // ============================================================================
 export async function searchPrByNo(prNoParam = "") {
   const inputVal = (prNoParam || document.getElementById("searchPrNoInput")?.value || "").trim();
   if (!inputVal) {
-    alert("กรุณากรอกเลขที่เอกสาร เช่น กภ0001/70");
+    alert("กรุณากรอกเลขที่เอกสาร เช่น กภ1.0001/70");
     return;
   }
 
@@ -798,6 +1183,23 @@ function populateFormForEdit(data) {
     if (inst) inst.hide();
   }
 
+  // 1. คืนค่าวันที่ขอซื้อ/ขอจ้าง (พ.ศ.) ลงในปฏิทิน
+  let dateObj = new Date();
+  if (data.pr_date_iso && /^\d{4}-\d{2}-\d{2}$/.test(String(data.pr_date_iso).trim())) {
+    const [y, m, d] = String(data.pr_date_iso).trim().split("-").map(Number);
+    dateObj = new Date(y, m - 1, d);
+  }
+  const isoStr = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}-${String(dateObj.getDate()).padStart(2, "0")}`;
+  const beStr = `${String(dateObj.getDate()).padStart(2, "0")}/${String(dateObj.getMonth() + 1).padStart(2, "0")}/${dateObj.getFullYear() + 543}`;
+  const prDateIsoEl = document.getElementById("prDateIso");
+  const prDateDispEl = document.getElementById("prDateDisplay");
+  if (prDateIsoEl) prDateIsoEl.value = isoStr;
+  if (prDateDispEl) {
+    if (prDateDispEl._flatpickr) prDateDispEl._flatpickr.setDate(dateObj, false);
+    prDateDispEl.value = beStr;
+  }
+
+  // 2. เลือกประเภท ขอซื้อ / ขอจ้าง
   const typeRadio = document.querySelector(`input[name="prType"][value="${data.pr_type || "ซื้อ"}"]`);
   if (typeRadio) typeRadio.checked = true;
   handlePrTypeChange();
@@ -811,7 +1213,7 @@ function populateFormForEdit(data) {
   if (catRadio) catRadio.checked = true;
   handleCategoryChange();
 
-// 3. เลือกฝ่าย หรือ กลุ่มสาระ -> โครงการ -> กิจกรรม
+  // 3. เลือกฝ่าย หรือ กลุ่มสาระ -> โครงการ -> กิจกรรม
   if (resolvedCat === "office") {
     handleOrgUnitSelect(data.project_name || "", data.plan_id || data.activity_name || "");
   } else {
@@ -822,13 +1224,15 @@ function populateFormForEdit(data) {
 
   document.getElementById("objectiveInput").value = data.objective || "";
   document.getElementById("prNameInput").value = data.pr_name || "";
-  document.getElementById("prPosInput").value = data.pos_pr || "";
+  document.getElementById("prPosInput").value = cleanPositionTitle(data.pr_pos || data.pos_pr);
+  document.getElementById("prSubjectInput").value = data.pr_subject || data.subject || "";
 
   const tbody = document.getElementById("prItemsBody");
   if (tbody) {
     tbody.innerHTML = "";
+    const maxAllowed = getMaxItemsForCategory(resolvedCat);
     const items = Array.isArray(data.items) && data.items.length > 0 ? data.items : [{}];
-    items.slice(0, MAX_PR_ITEMS).forEach((it) => addPrItemRow(it));
+    items.slice(0, maxAllowed).forEach((it) => addPrItemRow(it));
   }
 
   setEditMode(data.pr_no);
@@ -844,14 +1248,38 @@ function setEditMode(prNo) {
 
 export function resetPrForm() {
   document.getElementById("prForm")?.reset();
+
+  // รีเซ็ตวันที่ขอซื้อ/ขอจ้าง เป็นวันที่ปัจจุบัน (พ.ศ.)
+  const now = new Date();
+  const isoToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const beToday = `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear() + 543}`;
+  const prDateIsoEl = document.getElementById("prDateIso");
+  const prDateDispEl = document.getElementById("prDateDisplay");
+  if (prDateIsoEl) prDateIsoEl.value = isoToday;
+  if (prDateDispEl) {
+    if (prDateDispEl._flatpickr) prDateDispEl._flatpickr.setDate(now, false);
+    prDateDispEl.value = beToday;
+  }
+
+  if (currentUser) {
+    const prNameInput = document.getElementById("prNameInput");
+    const prPosInput = document.getElementById("prPosInput");
+    if (prNameInput) prNameInput.value = currentUser.name || "";
+    if (prPosInput) prPosInput.value = cleanPositionTitle(currentUser.position || currentUser.pos);
+  }
+
   document.getElementById("editingPrNo").value = "";
   document.getElementById("searchPrNoInput").value = "";
   document.getElementById("editModeBanner")?.classList.add("d-none");
   document.getElementById("planBudgetBadge")?.classList.add("d-none");
+  document.getElementById("prSubjectStepSection")?.classList.add("d-none");
 
   document.getElementById("categoryStepSection")?.classList.add("d-none");
   document.getElementById("officeTemplateNotice")?.classList.add("d-none");
   document.getElementById("formDetailsWrapper")?.classList.add("d-none");
+
+  const grandDisp = document.getElementById("prGrandTotalDisplay");
+  if (grandDisp) grandDisp.textContent = "-";
 
   renderInitialItemRows();
   initCurrentUser();
@@ -875,18 +1303,19 @@ export async function loadPrHistory() {
     snap.forEach((docSnap) => {
       const d = docSnap.data();
       const catLabel = d.category === "office" ? "วัสดุสำนักงาน" : (d.org_unit || d.division || "-");
+      const subjectText = d.pr_subject || d.subject || d.objective || "-";
+
       html += `
         <tr>
           <td class="fw-bold text-navy text-nowrap">${escapeHtml(d.pr_no)}</td>
           <td><span class="badge ${d.pr_type === "จ้าง" ? "bg-warning text-dark" : "bg-primary"}">${escapeHtml(d.pr_type || "ซื้อ")}</span></td>
           <td>${escapeHtml(catLabel)}</td>
-          <td>${escapeHtml(d.objective || "-")}</td>
+          <td>${escapeHtml(subjectText)}</td>
           <td class="text-nowrap">${escapeHtml(d.pr_name || "-")}</td>
           <td class="text-center text-nowrap">
-            <button type="button" class="btn btn-sm btn-outline-primary me-1" onclick="searchPrByNo('${escapeHtml(d.pr_no)}')">
-              <i class="bi bi-pencil-square"></i> แก้ไข
+            <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="searchPrByNo('${escapeHtml(d.pr_no)}')">
+              <i class="bi bi-arrow-down-circle me-1"></i> ดึงข้อมูลแก้ไข
             </button>
-            ${d.pdf_url ? `<a href="${escapeHtml(d.pdf_url)}" target="_blank" class="btn btn-sm btn-outline-danger"><i class="bi bi-file-pdf"></i></a>` : ""}
           </td>
         </tr>
       `;
@@ -1006,6 +1435,32 @@ function isDepartmentPlan(plan) {
   return DEPARTMENT_PROJECT_IDS.has(String(plan.project_id || "").trim());
 }
 
+async function generateNextPrNumber() {
+  const fyTwoDigits = getThaiFiscalYearTwoDigits(new Date());
+  const counterDocId = `pr_${fyTwoDigits}`;
+  const counterRef = doc(db, "log_no", counterDocId);
+
+  return await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(counterRef);
+    const data = snap.exists() ? snap.data() : {};
+
+    // อ่าน prefix จาก Firestore (ถ้ายังไม่มีให้ใช้ค่าเริ่มต้น "กภ")
+    const prefix = data.prefix ? String(data.prefix).trim() : "กภ1.";
+    // อ่าน last_number ล่าสุดแล้วบวก 1
+    const nextSeq = Number(data.last_number || 0) + 1;
+
+    transaction.set(counterRef, {
+      prefix: prefix,
+      last_number: nextSeq,
+      fiscal_year: fyTwoDigits,
+      updated_at: serverTimestamp()
+    }, { merge: true });
+
+    const paddedSeq = String(nextSeq).padStart(4, "0");
+    return `${prefix}${paddedSeq}/${fyTwoDigits}`;
+  });
+}
+
 // ============================================================================
 // 🌐 GLOBAL EXPORTS
 // ============================================================================
@@ -1020,3 +1475,4 @@ window.submitPrForm = submitPrForm;
 window.searchPrByNo = searchPrByNo;
 window.resetPrForm = resetPrForm;
 window.loadPrHistory = loadPrHistory;
+window.calculatePrItemTotals = calculatePrItemTotals;
