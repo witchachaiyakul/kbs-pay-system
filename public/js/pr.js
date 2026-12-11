@@ -918,11 +918,13 @@ export async function submitPrForm() {
     const prNo = editingPrNo || (await generateNextPrNumber());
     const docKey = prNo.replace("/", "_");
 
-    let divisionName = "บริหารทั่วไป";
+    // ดึงชื่อฝ่ายจากตัวเลือกฝ่าย หรือจากข้อมูลโครงการ/กิจกรรมที่เลือกจริงใน budget_plans
+    const activityDivision = String(selectedActOpt?.dataset?.division || "").trim();
+    let divisionName = activityDivision || "บริหารทั่วไป";
     if (category === "division") {
       divisionName = orgUnit;
     } else if (category === "subject_group") {
-      divisionName = selectedActOpt?.dataset?.division || "";
+      divisionName = activityDivision;
     }
 
     const subjectGroupName = category === "subject_group"
@@ -939,7 +941,8 @@ export async function submitPrForm() {
     } else if (category === "division") {
       departmentName = String(orgUnit || "").trim();
     } else {
-      departmentName = String(orgUnit || divisionName || "").trim();
+      // หมวดวัสดุสำนักงาน: ใช้ฝ่ายเจ้าของโครงการ/กิจกรรมที่เลือกจริง (เช่น งบประมาณ)
+      departmentName = activityDivision || divisionName;
     }
 
     const divMeta = resolveDivisionMetadata(divisionName, subjectGroupName);
@@ -949,8 +952,8 @@ export async function submitPrForm() {
     const selectedTemplateId = selectedTemplate.id;
     const templateMaxSlots = selectedTemplate.max;
 
-    // เตรียมตัวแปรรายการตามจำนวนช่องของ Template ชุดนั้น (เพื่อล้าง {{...}} ในแถวที่ว่างด้วย)
-const itemVariables = {};
+    // เตรียมตัวแปรรายการตามจำนวนช่องของ Template ชุดนั้น (รวมจำนวน + หน่วยนับใน pqt)
+    const itemVariables = {};
     for (let i = 1; i <= templateMaxSlots; i++) {
       const it = items[i - 1];
       const prVal = (it && it.price !== null && it.price > 0) ? it.price : "";
@@ -1003,8 +1006,8 @@ const itemVariables = {};
       head_pos: divMeta.head_pos || "",
       head: resolvedHead,
 
-      DB_director: "นางสาวเปรมฤดี จูหลง",
-      head_officer: "นางสาวเปรมฤดี จูหลง",
+      DB_director: "นางสาวสุธิดา ธนบัตร",
+      head_officer: "นางสาวสุธิดา ธนบัตร",
       director: "นายเกียรติมงคล พูดเพราะ",
       financial_officer: "นางพรทิพย์ คงมาก",
 
