@@ -9,6 +9,7 @@ import {
 
 // รายการเมนูทั้งหมดที่สอดคล้องกับ index.html
 const ALL_MENUS = [
+  { id: 'kbsPr', name: 'สร้างบันทึกข้อความขอซื้อ/ขอจ้าง (กภ1)', icon: 'bi-file-earmark-plus-fill' },
   { id: 'kbsPay', name: 'จัดทำเอกสารจัดซื้อจัดจ้าง', icon: 'bi-file-earmark-text-fill' },
   { id: 'kbsbudget', name: 'งานแผนโครงการ', icon: 'bi-pie-chart-fill' },
   { id: 'kbsbudgetuse', name: 'ตัดแผน', icon: 'bi-calculator-fill' },
