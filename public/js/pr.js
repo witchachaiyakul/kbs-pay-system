@@ -1184,10 +1184,15 @@ export async function searchPrByNo(prNoParam = "") {
 
 function populateFormForEdit(data) {
   const histModalEl = document.getElementById("historyModal");
-  if (histModalEl) {
-    const inst = bootstrap.Modal.getInstance(histModalEl);
-    if (inst) inst.hide();
+  if (histModalEl && window.bootstrap) {
+    const inst = bootstrap.Modal.getOrCreateInstance(histModalEl);
+    inst.hide();
   }
+
+  document.querySelectorAll(".modal-backdrop").forEach((el) => el.remove());
+  document.body.classList.remove("modal-open");
+  document.body.style.removeProperty("overflow");
+  document.body.style.removeProperty("padding-right");
 
   // 1. คืนค่าวันที่ขอซื้อ/ขอจ้าง (พ.ศ.) ลงในปฏิทิน
   let dateObj = new Date();
