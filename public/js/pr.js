@@ -496,7 +496,7 @@ function resolveDivisionMetadata(divisionName, subjectGroupName = "") {
   let committees = "";
   if (divStr.includes("บุคคล")) committees = "ว่าที่ร้อยตรีศรายุทธ พงค์ทองเมือง";
   else if (divStr.includes("วิชาการ")) committees = "นางคนึงนิตย์ แฉล้มรักษ์";
-  else if (divStr.includes("งบประมาณ")) committees = "นางสาวสุทธิดา ธนบัตร";
+  else if (divStr.includes("งบประมาณ")) committees = "นางสาวสุธิดา ธนบัตร";
   else if (divStr.includes("บริหารทั่วไป")) committees = "นายวัชระ เปียกบุตร";
   else if (divStr.includes("กิจการนักเรียน")) committees = "นายจีรพจน์ ทองขาว";
 
@@ -511,6 +511,9 @@ function resolveDivisionMetadata(divisionName, subjectGroupName = "") {
   } else if (divStr.includes("งบประมาณ")) {
     headName = "นางพรทิพย์ คงมาก";
     headPos = "ชำนาญการพิเศษ";
+  } else if (divStr.includes("กิจการนักเรียน")) {
+    headName = "นายจีรพจน์ ทองขาว";
+    headPos = "ชำนาญการ";
   } else if (divStr.includes("วิชาการ")) {
     headName = "นางสาวอารมณ์ หยีหาสัน";
     headPos = "ชำนาญการพิเศษ";
