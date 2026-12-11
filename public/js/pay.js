@@ -1087,9 +1087,9 @@ export async function prepareDocDataForMicroservice(data, items) {
   const adPh = data.ad_ph || data.tel_no || "";
   const taxid = data.taxid || data.tax_id || "";
 
-  let fullAddress = adNo.trim(); 
+  let fullAddress = adNo.trim();
   if (adM) fullAddress += ' ม.' + adM;
-  if (adRd && adRd !== "-") fullAddress += ' ' + adRd; 
+  if (adRd && adRd !== "-") fullAddress += ' ' + adRd;
   if (adTb) fullAddress += ' ' + adTb;
   if (adMu) fullAddress += ' ' + adMu;
   if (adPr) fullAddress += ' ' + adPr;
@@ -1121,123 +1121,137 @@ export async function prepareDocDataForMicroservice(data, items) {
   else if (divStr.includes("บริหารทั่วไป")) committeePerson = "นายวัชระ เปียกบุตร";
   else if (divStr.includes("กิจการนักเรียน")) committeePerson = "นายจีรพจน์ ทองขาว";
 
-  // 🎯 ค้นหาเจ้าหน้าที่ (officer) จาก Firestore ตามกลุ่มงาน (division)
+  // ค้นหาเจ้าหน้าที่ (officer) จาก Firestore ตามกลุ่มงาน (division)
   let calculatedOfficer = data.officer || "";
   if (!calculatedOfficer && divStr) {
     calculatedOfficer = await getOfficerByDivision(divStr);
   }
 
-  // 2. จัดการชุดกรรมการและบทบาท
-  let hasCommittee = (data.comm_name2 && data.comm_name2.trim() !== "") || (data.comm_name3 && data.comm_name3.trim() !== "");
-  let no1 = "", pos1 = "", pos_name1 = "", cr_sign1 = "";
-  let no2 = "", pos2 = "", pos_name2 = "", cr_sign2 = "";
-  let no3 = "", pos3 = "", pos_name3 = "", cr_sign3 = "";
+  const validItems = items || [];
+  const totalAmount = Number(String(data.total || data.amount || 0).replace(/,/g, '')) || 0;
 
-  if (data.comm_name1 && data.comm_name1.trim() !== "") {
-    no1 = hasCommittee ? "1.": ""; 
+  // 2. จัดการชุดกรรมการและบทบาท (รองรับทั้ง comm_name1..3 และ array committee)
+  const commArray = Array.isArray(data.committee) ? data.committee : [];
+  const isMultiCommittee = totalAmount > 5000;
+
+  const rawCommName1 = (data.comm_name1 || commArray[0]?.name || "").trim();
+  const rawCommPos1  = (data.comm_pos1  || commArray[0]?.pos  || "").trim();
+
+  // ถ้ายอดไม่เกิน 5,000 บาท ให้ตัดคนที่ 2 และ 3 ออกอัตโนมัติ
+  const rawCommName2 = isMultiCommittee ? (data.comm_name2 || commArray[1]?.name || "").trim() : "";
+  const rawCommPos2  = isMultiCommittee ? (data.comm_pos2  || commArray[1]?.pos  || "").trim() : "";
+  const rawCommName3 = isMultiCommittee ? (data.comm_name3 || commArray[2]?.name || "").trim() : "";
+  const rawCommPos3  = isMultiCommittee ? (data.comm_pos3  || commArray[2]?.pos  || "").trim() : "";
+
+const hasCommittee = isMultiCommittee && (rawCommName2 !== "" || rawCommName3 !== "");
+  let no1 = "", pos1 = "", pos_name1 = "", cr_sign1 = "", torsign1 = "";
+  let no2 = "", pos2 = "", pos_name2 = "", cr_sign2 = "", torsign2 = "";
+  let no3 = "", pos3 = "", pos_name3 = "", cr_sign3 = "", torsign3 = "";
+
+  if (rawCommName1 !== "") {
+    no1 = "1.";
     pos1 = "ตำแหน่ง";
     pos_name1 = hasCommittee ? "ประธานกรรมการ" : "ผู้ตรวจรับ";
     cr_sign1 = "ลงชื่อ...............................ประธานกรรมการ/ผู้ตรวจรับ";
+    torsign1 = "ลงชื่อ...............................ประธานกรรมการ";
   }
-  if (data.comm_name2 && data.comm_name2.trim() !== "") {
-    no2 = "2."; 
+  if (rawCommName2 !== "") {
+    no2 = "2.";
     pos2 = "ตำแหน่ง";
     pos_name2 = "กรรมการ";
     cr_sign2 = "ลงชื่อ.....................................กรรมการ/ผู้ตรวจรับ";
+    torsign2 = "ลงชื่อ.....................................กรรมการ";
   }
-  if (data.comm_name3 && data.comm_name3.trim() !== "") {
-    no3 = "3."; 
+  if (rawCommName3 !== "") {
+    no3 = "3.";
     pos3 = "ตำแหน่ง";
     pos_name3 = "กรรมการ/เลขานุการ";
     cr_sign3 = "ลงชื่อ.....................................กรรมการ/ผู้ตรวจรับ";
+    torsign3 = "ลงชื่อ.....................................กรรมการ";
   }
-
-  const validItems = items || [];
-  const totalAmount = Number(String(data.total || data.amount || 0).replace(/,/g, '')) || 0;
 
   // 3. ประกอบโครงสร้าง docData
   const docData = {
     itemCount: validItems.length,
-    date: toThaiDate(new Date(), false), 
-    LOG_NO: data.log_no || "", 
+    date: toThaiDate(new Date(), false),
+    LOG_NO: data.log_no || "",
     PR_TYPE: prType,
-    type: calculatedType, 
-    
+    type: calculatedType,
+
     buyer: data.buyer || data.req_name || "",
     pos_buyer: data.pos_buyer || data.position_p || "",
 
     seller: data.seller || data.seller_name || "",
     seller2: data.seller2 || "",
-    seller3: data.seller3 || "", 
+    seller3: data.seller3 || "",
     taxid: taxid,
-    seller_address: fullAddress.trim(), 
-    ad_no: adNo, ad_m: adM, ad_rd: adRd, ad_tb: adTb, 
+    seller_address: fullAddress.trim(),
+    ad_no: adNo, ad_m: adM, ad_rd: adRd, ad_tb: adTb,
     ad_mu: adMu, ad_pr: adPr, postid: postid, ad_ph: adPh,
-    
-    division: divStr, 
+
+    division: divStr,
     division_prefix: divPrefix,
     division_title: divisionTitle,
     full_division: divisionTitle,
     committees: committeePerson,
     committee: committeePerson,
 
-    officer: calculatedOfficer, 
+    officer: calculatedOfficer,
     DB_director: "นางสาวสุธิดา ธนบัตร",
     head_officer: "นางสาวสุธิดา ธนบัตร",
     director: "นายเกียรติมงคล พูดเพราะ",
     financial_officer: "นางพรทิพย์ คงมาก",
 
-    activities: data.activities || "", 
-    project: data.project || "", 
-    objective: cleanObjective, 
-    to: data.to || "", 
-    total: totalAmount, 
-    bathtext: convertToThaiBahtText(totalAmount), 
-    department: data.department || "", 
+    activities: data.activities || "",
+    project: data.project || "",
+    objective: cleanObjective,
+    to: data.to || "",
+    total: totalAmount,
+    bathtext: convertToThaiBahtText(totalAmount),
+    department: data.department || "",
     d_dateline: data.d_dateline || "0",
 
-    // 🎯 แปลงวันที่ทุกฟิลด์เป็นวันที่ไทย
+    // แปลงวันที่ทุกฟิลด์เป็นวันที่ไทย
     memo_date: toThaiDate(data.memo_date),
     ctor_date: toThaiDate(data.ctor_date),
     tor_rp_date: toThaiDate(data.tor_rp_date),
 
-    PR_DATE: toThaiDate(data.qu_date), 
-    announce_date: toThaiDate(data.announce_date), 
+    PR_DATE: toThaiDate(data.qu_date),
+    announce_date: toThaiDate(data.announce_date),
     PO_date: toThaiDate(data.po_date),
-    PO_NO: data.po_no || "", 
-    deadline: toThaiDate(data.deadline), 
+    PO_NO: data.po_no || "",
+    deadline: toThaiDate(data.deadline),
     rc_date: toThaiDate(data.rc_date),
-    invoice_no: data.invoice_no || data.doc_no || "", 
+    invoice_no: data.invoice_no || data.doc_no || "",
     invoice_book: data.invoice_book || data.book_no || "",
-    invoice_type: data.invoice_type || "", 
+    invoice_type: data.invoice_type || "",
     invoice_date: toThaiDate(data.invoice_date || data.cr_date),
-    qu_date: toThaiDate(data.qu_date), 
+    qu_date: toThaiDate(data.qu_date),
     CR_date: toThaiDate(data.cr_date || data.invoice_date),
-    
-    seller_type: calculatedSellerType, 
 
-    ex_vat: data.ex_vat || 0, 
+    seller_type: calculatedSellerType,
+
+    ex_vat: data.ex_vat || 0,
     vat: (!data.vat || parseFloat(String(data.vat).replace(/,/g, '')) === 0) ? "-" : data.vat,
     quantity: validItems.length || data.quantity || "0",
-    quarantee: data.quarantee || "", 
+    quarantee: data.quarantee || "",
     sell_name: data.sell_name || data.bidder_name || "",
-    
-    comm_name1: data.comm_name1 || "", comm_pos1: cleanPosition(data.comm_pos1),
-    comm_name2: data.comm_name2 || "", comm_pos2: data.comm_pos2 || "",
-    comm_name3: data.comm_name3 || "", comm_pos3: data.comm_pos3 || "",
-    
-    no1: no1, pos1: pos1, pos_name1: pos_name1, cr_sign1: cr_sign1,
-    no2: no2, pos2: pos2, pos_name2: pos_name2, cr_sign2: cr_sign2,
-    no3: no3, pos3: pos3, pos_name3: pos_name3, cr_sign3: cr_sign3, 
-    
-    value: data.value || 0, 
+
+    comm_name1: rawCommName1, comm_pos1: cleanPosition(rawCommPos1),
+    comm_name2: rawCommName2, comm_pos2: rawCommPos2,
+    comm_name3: rawCommName3, comm_pos3: rawCommPos3,
+
+    no1: no1, pos1: pos1, pos_name1: pos_name1, cr_sign1: cr_sign1, torsign1: torsign1,
+    no2: no2, pos2: pos2, pos_name2: pos_name2, cr_sign2: cr_sign2, torsign2: torsign2,
+    no3: no3, pos3: pos3, pos_name3: pos_name3, cr_sign3: cr_sign3, torsign3: torsign3,
+
+    value: data.value || 0,
     income_tax: (!data.income_tax || parseFloat(String(data.income_tax).replace(/,/g, '')) === 0) ? "-" : data.income_tax,
     act_paid: data.act_paid || 0
   };
 
-
-// 4. วนลูปพัสดุขยายรองรับสูงสุด 78 รายการ
-  for (let i = 1; i <= 78; i++) {
+  // 4. วนลูปพัสดุขยายรองรับสูงสุด 94 รายการ
+  for (let i = 1; i <= 94; i++) {
     if (i <= validItems.length) {
       const item = validItems[i - 1];
       const unitPrice = Number(String(item.pr || 0).replace(/,/g, '')) || 0;
@@ -1249,18 +1263,18 @@ export async function prepareDocDataForMicroservice(data, items) {
       const sbValue = totalPrice > 0 ? Math.floor(totalPrice * 1.05) : "";
       const scValue = totalPrice > 0 ? Math.floor(totalPrice * 1.03) : "";
 
-      docData[`n${i}`] = i; 
+      docData[`n${i}`] = i;
       docData[`list${i}`] = item.equipment || item.list || "";
       docData[`torlist${i}`] = item.torlist || data[`torlist${i}`] || "";
-      docData[`qu${i}`] = item.qu || ""; 
+      docData[`qu${i}`] = item.qu || "";
       docData[`un${i}`] = item.un || "";
-      docData[`pr${i}`] = item.pr || ""; 
+      docData[`pr${i}`] = item.pr || "";
       docData[`sp${i}`] = item.am || "";
 
-      docData[`pb${i}`] = pbValue; 
-      docData[`pc${i}`] = pcValue; 
-      docData[`sb${i}`] = sbValue; 
-      docData[`sc${i}`] = scValue; 
+      docData[`pb${i}`] = pbValue;
+      docData[`pc${i}`] = pcValue;
+      docData[`sb${i}`] = sbValue;
+      docData[`sc${i}`] = scValue;
     } else {
       docData[`n${i}`] = ""; docData[`list${i}`] = ""; docData[`torlist${i}`] = "";
       docData[`qu${i}`] = ""; docData[`un${i}`] = ""; docData[`pr${i}`] = ""; docData[`sp${i}`] = "";
@@ -1905,13 +1919,12 @@ export function handleNewTransaction() {
     window.currentSportRef = null;
 }
 
-function calculateTotals() {
-    // กำหนดค่า MAX_ROWS สำรองไว้กรณีไม่ได้ประกาศตัวแปรไว้ล่วงหน้า
-    const maxRows = typeof MAX_ROWS !== 'undefined' ? MAX_ROWS : 10;
-    
+export function calculateTotals() {
+    const maxRows = typeof MAX_ROWS !== 'undefined' ? MAX_ROWS : 29;
+
     let totalSubtotal = 0;
     let totalQuantity = 0;
-            
+
     for (let i = 1; i <= maxRows; i++) {
         const quInput = document.getElementById(`qu${i}`);
         const prInput = document.getElementById(`pr${i}`);
@@ -1920,19 +1933,19 @@ function calculateTotals() {
         const qu = parseFloat(quInput?.value) || 0;
         const pr = parseFloat(prInput?.value) || 0;
         const amount = qu * pr;
-                
+
         const amInput = document.getElementById(`am${i}`);
         if (amInput) amInput.value = formatMoney(amount);
-                
+
         totalSubtotal += amount;
         totalQuantity += qu;
     }
-            
+
     const vatType = document.querySelector('input[name="vat_type"]:checked')?.value || 'no_vat';
-    let subtotal = 0; 
+    let subtotal = 0;
     let vat = 0;
     let grandTotal = 0;
-            
+
     if (vatType === 'ex_vat') {
         subtotal = totalSubtotal;
         vat = subtotal * 0.07;
@@ -1941,12 +1954,12 @@ function calculateTotals() {
         grandTotal = totalSubtotal;
         subtotal = grandTotal / 1.07;
         vat = grandTotal - subtotal;
-    } else { 
+    } else {
         subtotal = totalSubtotal;
         vat = 0;
         grandTotal = subtotal;
     }
-            
+
     const elSubtotal = document.getElementById('cal_subtotal');
     const elVat = document.getElementById('cal_vat');
     const elGrandTotal = document.getElementById('cal_grandtotal');
@@ -1959,7 +1972,10 @@ function calculateTotals() {
     }
 
     calculateWithholdingTax(subtotal, grandTotal);
-            
+
+    // สลับจำนวนผู้ตรวจรับพัสดุอัตโนมัติตามยอดรวมสุทธิ (0-5,000 บาท = 1 คน / เกิน 5,000 บาท = 3 คน)
+    updateCommittee(grandTotal);
+
     const msgDiv = document.getElementById('validationMessage');
     if (msgDiv) msgDiv.innerText = "";
 }
@@ -2311,59 +2327,68 @@ export function updateRefDateDisplayOnly() {
 export function updateCommittee(budget = 0, data = {}) {
     const container = document.getElementById('committee_container');
     if (!container) return;
-    let html = '';
-    
-    // 🎯 1. แกะข้อมูลจาก Array committee (ถ้าไม่มี ให้ Fallback ไปอ่านแบบเดิม)
-    const commArray = (data && Array.isArray(data.committee)) ? data.committee : [];
-    
-    const comm_name1 = (commArray[0] && commArray[0].name) || (data && data.comm_name1) || '';
-    const comm_pos1 = (commArray[0] && commArray[0].pos) || (data && data.comm_pos1) || '';
 
-    const comm_name2 = (commArray[1] && commArray[1].name) || (data && data.comm_name2) || '';
-    const comm_pos2 = (commArray[1] && commArray[1].pos) || (data && data.comm_pos2) || '';
-
-    const comm_name3 = (commArray[2] && commArray[2].name) || (data && data.comm_name3) || '';
-    const comm_pos3 = (commArray[2] && commArray[2].pos) || (data && data.comm_pos3) || '';
-
-    // 🎯 2. เช็คว่ามีข้อมูลกรรมการที่เคยบันทึกไว้หรือไม่
-    const hasSavedCommittee = !!(comm_name1 || comm_name2 || comm_name3);
-
-    // แปลงตัวเลขงบประมาณ ป้องกันกรณีส่งข้อความประเภท string ที่ติดคอมมาเข้ามา
-    const numericBudget = typeof budget === 'number' 
-        ? budget 
+    const numericBudget = typeof budget === 'number'
+        ? budget
         : parseFloat(String(budget).replace(/,/g, '')) || 0;
 
-    if (numericBudget > 5000) {
-        const name1 = hasSavedCommittee ? comm_name1 : ((data && data.deputy_name) || "");
-        const pos1 = hasSavedCommittee ? comm_pos1 : ((data && data.position_p) || "");
-        
-        const name2 = hasSavedCommittee ? comm_name2 : ((data && data.req_name) || "");
-        const pos2 = hasSavedCommittee ? comm_pos2 : "ครู";
-        
-        const name3 = hasSavedCommittee ? comm_name3 : "";
-        const pos3 = hasSavedCommittee ? comm_pos3 : "";
+    const targetMode = numericBudget > 5000 ? 'multi' : 'single';
+    const hasIncomingData = data && Object.keys(data).length > 0;
 
-        html += `<div class="alert alert-primary text-center fw-bold mb-3 py-2">-- ชุดคณะกรรมการ (งบเกิน 5,000 บาท) --</div>`;
+    // หากเป็นการคำนวณยอดระหว่างพิมพ์ (ไม่มี data ใหม่) และโหมดเดิมตรงอยู่แล้ว ไม่ต้องล้างช่องที่กำลังพิมพ์
+    if (!hasIncomingData && container.dataset.mode === targetMode && container.innerHTML.trim() !== '') {
+        return;
+    }
+
+    // เก็บค่าที่ผู้ใช้พิมพ์ค้างไว้ในหน้าจอ (เผื่อกรณีสลับโหมดจาก 3 คน <-> 1 คน)
+    const curName1 = document.getElementById('comm_name1')?.value || '';
+    const curPos1  = document.getElementById('comm_pos1')?.value || '';
+    const curName2 = document.getElementById('comm_name2')?.value || '';
+    const curPos2  = document.getElementById('comm_pos2')?.value || '';
+    const curName3 = document.getElementById('comm_name3')?.value || '';
+    const curPos3  = document.getElementById('comm_pos3')?.value || '';
+
+    // 1. แกะข้อมูลจาก Array committee (ถ้าไม่มี ให้ Fallback ไปอ่านแบบเดิม)
+    const commArray = (data && Array.isArray(data.committee)) ? data.committee : [];
+
+    const comm_name1 = curName1 || (commArray[0] && commArray[0].name) || (data && data.comm_name1) || '';
+    const comm_pos1  = curPos1  || (commArray[0] && commArray[0].pos)  || (data && data.comm_pos1)  || '';
+
+    const comm_name2 = curName2 || (commArray[1] && commArray[1].name) || (data && data.comm_name2) || '';
+    const comm_pos2  = curPos2  || (commArray[1] && commArray[1].pos)  || (data && data.comm_pos2)  || '';
+
+    const comm_name3 = curName3 || (commArray[2] && commArray[2].name) || (data && data.comm_name3) || '';
+    const comm_pos3  = curPos3  || (commArray[2] && commArray[2].pos)  || (data && data.comm_pos3)  || '';
+
+    const hasSavedCommittee = !!(comm_name1 || comm_name2 || comm_name3);
+    const reqNameFallback = document.getElementById('buyer')?.value.trim() || (data && data.req_name) || '';
+    const reqPosFallback  = document.getElementById('pos_buyer')?.value.trim() || 'ครู';
+
+    let html = '';
+
+    if (numericBudget > 5000) {
+        // วงเงินเกิน 5,000 บาท -> คณะกรรมการตรวจรับพัสดุ 3 คน
+        const name1 = hasSavedCommittee ? comm_name1 : ((data && data.deputy_name) || '');
+        const pos1  = hasSavedCommittee ? comm_pos1  : ((data && data.position_p) || '');
+        const name2 = hasSavedCommittee ? comm_name2 : reqNameFallback;
+        const pos2  = hasSavedCommittee ? comm_pos2  : reqPosFallback;
+        const name3 = hasSavedCommittee ? comm_name3 : '';
+        const pos3  = hasSavedCommittee ? comm_pos3  : '';
+
+        html += `<div class="alert alert-primary text-center fw-bold mb-3 py-2">-- ชุดคณะกรรมการตรวจรับพัสดุ 3 คน (วงเงินเกิน 5,000 บาท) --</div>`;
         html += createMemberRow(1, "ประธานกรรมการ", name1, pos1);
         html += createMemberRow(2, "กรรมการ", name2, pos2);
         html += createMemberRow(3, "กรรมการ/เลขานุการ", name3, pos3);
     } else {
-        html += `<div class="alert alert-success text-center fw-bold mb-3 py-2">-- ชุดกรรมการตรวจรับ (งบไม่เกิน 5,000 บาท) --</div>`;
-        
-        const name1 = hasSavedCommittee ? comm_name1 : ((data && data.req_name) || "");
-        const pos1 = hasSavedCommittee ? comm_pos1 : "ครู";
-        
-        const name2 = hasSavedCommittee ? comm_name2 : "";
-        const pos2 = hasSavedCommittee ? comm_pos2 : "";
-        
-        const name3 = hasSavedCommittee ? comm_name3 : "";
-        const pos3 = hasSavedCommittee ? comm_pos3 : "";
+        // วงเงิน 0 - 5,000 บาท -> ผู้ตรวจรับพัสดุ 1 คน
+        const name1 = hasSavedCommittee ? comm_name1 : reqNameFallback;
+        const pos1  = hasSavedCommittee ? comm_pos1  : reqPosFallback;
 
-        html += createMemberRow(1, "ประธานคณะกรรมการ", name1, pos1);
-        html += createMemberRow(2, "กรรมการ", name2, pos2);
-        html += createMemberRow(3, "กรรมการ", name3, pos3);
+        html += `<div class="alert alert-success text-center fw-bold mb-3 py-2">-- ผู้ตรวจรับพัสดุ 1 คน (วงเงินไม่เกิน 5,000 บาท) --</div>`;
+        html += createMemberRow(1, "ผู้ตรวจรับพัสดุ", name1, pos1);
     }
-    
+
+    container.dataset.mode = targetMode;
     container.innerHTML = html;
 }
 
