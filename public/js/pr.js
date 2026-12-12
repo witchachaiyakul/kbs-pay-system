@@ -8,6 +8,7 @@ import {
   getDocs,
   setDoc,
   query,
+  where,
   orderBy,
   limit,
   runTransaction,
@@ -20,37 +21,76 @@ import {
 const GAS_DOC_MICROSERVICE_URL = "https://script.google.com/macros/s/AKfycbwX653dlaUHJmpcq6y-UOYJlDkN7u7UZhGeqRV-egjEtMEDUk1O-EWm6Db7ZbD66HkAxQ/exec";
 const INTERNAL_SECRET_KEY = "witchachaiyakul";
 
-// ตารางจับคู่ Template หมวด 1. วัสดุสำนักงาน (สูงสุด 105 รายการ)
+// ตารางจับคู่ Template หมวด 1. วัสดุสำนักงาน (สูงสุด 99 รายการ)
 const OFFICE_TEMPLATES = [
-  { max: 10,  label: "1-10 รายการ",  id: "1icMns0-Df6-kCgbFo9zu--RTEvs1WKkME8jp5ZBDZrg" },
-  { max: 24,  label: "1-24 รายการ",  id: "1naMksBIarHXm4sC5EZfBGV0GWSh1KfWQBlt44QR80v8" },
-  { max: 42,  label: "1-42 รายการ",  id: "1nvUp3Z-K4C8am2IJxtenU5HuKfuSG3eZAwv2ZXfG-jY" },
-  { max: 56,  label: "1-56 รายการ",  id: "1C2Ffa4m3xo89ru9B4Auzf54aLW4-2fEfy52eN83ms6I" },
-  { max: 74,  label: "1-74 รายการ",  id: "1M5sOxoUIEwRFS8aQCbWVqPOvf076sttiKGLDsYZ-yMg" },
-  { max: 88,  label: "1-88 รายการ",  id: "1iKOfgPCS33lmmymNkXcQrtEpr0eoKKnYLr3PxV13i8Q" },
-  { max: 105, label: "1-105 รายการ", id: "15spV2AGoQy_K5OH10jYSgcIJbJbjyXBkPOYyD16aBnc" }
+  { max: 4,  label: "1-4 รายการ",  id: "1SjhdmcnbWUfuOWi-eBcOurJ-46YZeHFMI_zlcHLNgTA" },
+  { max: 11,  label: "1-11 รายการ", id: "1bFwvQTV-p5pAVYQmc3rRpE3bCYQ6FfqDV23PaNisOmY" },
+  { max: 17,  label: "1-17 รายการ", id: "1si_MynZK903IKo6L0ix97HscBnT9zbhoGN8aCDpdOXc" },
+  { max: 25,  label: "1-25 รายการ", id: "1_d0oNFyky5fhFHlG2PCYkL4MDBKxWSro-kR9Vzh-dnc" },
+  { max: 33,  label: "1-33 รายการ", id: "1q6qRIl4btrjZfm_9MLikSBpgAWsMLOTdhHzCyq4tDJ0" },
+  { max: 39,  label: "1-39 รายการ", id: "1R5u9qzVowkJZ1DJhwIbulyg0a5PdZ2tVn9MXnl78c0w" },
+  { max: 47,  label: "1-47 รายการ", id: "1FnVsysUChQ00p4hTv_DF0RkY9-6nSiRGdQCrqLxtiOI" },
+  { max: 55,  label: "1-55 รายการ", id: "1NA0sY1R2qtK2Ox5-JdfFRfrolO4ZjTDfrRZQYq2EVWc" },
+  { max: 61,  label: "1-61 รายการ", id: "1wkh0fMCTpVysjsamIV-AXbhanSS6OSaBTXFwy--NCF4" },
+  { max: 69,  label: "1-69 รายการ", id: "1SjGreV9Ao5Z7gl3oj_4T3oWq52PhdP_Mar6UStrczyA" },
+  { max: 76,  label: "1-76 รายการ", id: "1egoBcNwjG0exYITFStDnqIEOaZ-UvbuoLnfLDeLbr3s" },
+  { max: 84,  label: "1-84 รายการ", id: "1edZSlpeZ_j-Vv7yL-Dqh-7zDGPX6NbZFPPK44Fyy5cI" },
+  { max: 92,  label: "1-92 รายการ", id: "1U2FI0MglsnZfWNaxawj12XGRayW35Io4CP6HBesiqGI" },
+  { max: 99,  label: "1-99 รายการ", id: "1NMy4zVEcEoM7AgDdSWecftV9jZsonsSSwmOky9tWJ68" }
 ];
 
-// ตารางจับคู่ Template หมวด 2. ฝ่าย หรือ 3. กลุ่มสาระ (สูงสุด 94 รายการ)
+// ตารางจับคู่ Template หมวด 2. ฝ่าย หรือ 3. กลุ่มสาระ (สูงสุด 99 รายการ)
 const DIV_TEMPLATES = [
   { max: 4,  label: "1-4 รายการ",  id: "1xk5wH_1utSuFZzeX7vnefPTpj_kiBHPg0MPgE5pvwow" },
-  { max: 18, label: "1-18 รายการ", id: "1yZQpjpZafsDxsOKtyQX86LZAYhZ1Iwu4SjNKsUjtVz8" },
-  { max: 34, label: "1-34 รายการ", id: "1-_eDbYth1GSpacgsrjR6IcCHwJqB58oyLOzRMUscWLE" },
-  { max: 54, label: "1-54 รายการ", id: "1_Mjhgl9RL5Al3LGnaWwNcmuZHoMRkS1kLXLs7c33Lc0" },
-  { max: 64, label: "1-64 รายการ", id: "12Nk2i4zdfVTRgxPkQwZpBr3UkoYw8oU-7mkdEMe24rM" },
-  { max: 84, label: "1-84 รายการ", id: "1auaxmgbK30Q2qQxwdV7W5qHiYZ8BuunMIJWah7o1P30" },
-  { max: 94, label: "1-94 รายการ", id: "10c4kQ35RNV-brzTj2FehX2bUlFw8EYhxrMQGtbsDUwY" }
+  { max: 11, label: "1-11 รายการ", id: "1BZF2UThwtszYWYOt1O6o1speuw4dfcjuNjbcqm0wPTc" },
+  { max: 19, label: "1-19 รายการ", id: "1lZood7PC2Hv3RS6vdvWXIHkkvQV7orddXbC_eCsOvx8" },
+  { max: 33, label: "1-33 รายการ", id: "1FQZcG7RsYAqlUQPRDlqmG8Lv3KE5MHIoY5T_xCWfSEw" },
+  { max: 39, label: "1-39 รายการ", id: "11X4UWdj0KpnUGuj1Xa3fI5duT8ZC_npERJDat-lrsog" },
+  { max: 41, label: "1-41 รายการ", id: "1aqrs02nQ_62aR2LZqviwCiNg2PBPmx5r-RVjKF8chfM" },
+  { max: 56, label: "1-56 รายการ", id: "15feHQJilfJVPOp6Mnmmeqz2BBkncYgD0CJ1GiPXJLG0" },
+  { max: 61, label: "1-61 รายการ", id: "1wNK5NMaMhWMifTaESK7tM9mCXW9fDdHTEqTaoHizk9k" },
+  { max: 63, label: "1-63 รายการ", id: "1tSFA-iOKlL4zO2qXXhgFgaTRexA1-QixhV0JfhRbuTc" },
+  { max: 77, label: "1-77 รายการ", id: "1j2DxAaribzqRqFPUT4iFwfW5LsUk4y8ujtwXn7uveZ0" },
+  { max: 83, label: "1-83 รายการ", id: "1eZxHQI8yPvmdA4dHHb0xGVNwWJevCd0gRYUTyObV20Q" },
+  { max: 85, label: "1-85 รายการ", id: "1gEyh_R0IkdLxld80N8Nleb_Irz3F_CPWlmFelCMajj0" },
+  { max: 99, label: "1-99 รายการ", id: "1igal9tnX_aP80ETi5r1oCPTDHF4GysdKV9wEzMNVVxk" }
+
 ];
 
-// คืนค่าเพดานสูงสุดของหมวดที่เลือก (วัสดุสำนักงาน = 105, ฝ่าย/กลุ่มสาระ = 94)
+const BUDGET_DIV_TEMPLATES = [
+  { max: 4,  label: "1-4 รายการ (งบประมาณ)",  id: "1Jf5uPogav3_8PVgUhQcJnujHOpuQVogh7CHiWHZr8ug" },
+  { max: 11, label: "1-11 รายการ (งบประมาณ)", id: "1JwGwC1HhVl-7zrTntAXCr8sMGYE_sv-i5_zU4IvcAfI" },
+  { max: 17, label: "1-17 รายการ (งบประมาณ)", id: "15OjPA2ntv6zjDVQMTQsQCEeZYN1HELu-2PqNUii2MH0" },
+  { max: 19, label: "1-19 รายการ (งบประมาณ)", id: "1ww5mdBZPh2zaUD8Ws-PtB-V9svBjsXcLUiUqFq_Hrp8" },
+  { max: 33, label: "1-33 รายการ (งบประมาณ)", id: "1iFffMt9PBV-uOZNUwh6WP6e8cM0YE0c-RTLgAoeO6S0" },
+  { max: 39, label: "1-39 รายการ (งบประมาณ)", id: "1Z8cbafKqc1QnFeIAL53cVEK6w6Hyj9uaI3Evj0QIRVc" },
+  { max: 41, label: "1-41 รายการ (งบประมาณ)", id: "1Upap0E5FuJsxtgojHPq-61AxhYJ63jxb7YMpaoDdkC0" },
+  { max: 56, label: "1-56 รายการ (งบประมาณ)", id: "139ebiQKCfMpkX7UH_GxHnMtmmDLW0uQQ5vyFiFcv-mU" },
+  { max: 61, label: "1-61 รายการ (งบประมาณ)", id: "1Jnk2tojvvkMUNtfbr2CyeaF4OUWjp6T1h0ZPw7pbyB4" },
+  { max: 63, label: "1-63 รายการ (งบประมาณ)", id: "1mAj_bEno9QvPBL9Y--3Wgayph8uQamPvCL5ic_A2BDM" },
+  { max: 77, label: "1-77 รายการ (งบประมาณ)", id: "1S8t-DzFBzWAuGUzhb-zFrnki3cw1gMZUhR-LDBna8Cw" },
+  { max: 83, label: "1-83 รายการ (งบประมาณ)", id: "18kouxYJQf3LekRBp0rTIoI3obXNIM3GSJ5q7xv_YazQ" },
+  { max: 85, label: "1-85 รายการ (งบประมาณ)", id: "1bIzG5XGsprQXESLxV2Cr8ySO9adT-YM1rU3mqOs-_rs" },
+  { max: 99, label: "1-99 รายการ (งบประมาณ)", id: "125vdWenIpnVBQEfTDo1_7Ni5iolxgvPwkNS2yqe4Fn8" }
+];
+
+// คืนค่าเพดานสูงสุดของหมวดที่เลือก (วัสดุสำนักงาน = 99, ฝ่าย/กลุ่มสาระ = 99)
 function getMaxItemsForCategory(category) {
   const cat = category || document.querySelector('input[name="prCategory"]:checked')?.value || "";
-  return cat === "office" ? 105 : 94;
+  return cat === "office" ? 99 : 99;
 }
 
 // เลือก Template ที่ตรงกับหมวดและจำนวนรายการแบบไม่ซ้อนทับ (เช่น 10 -> 1-10, 11 -> 1-24)
-function resolveTemplateConfig(category, itemCount) {
-  const list = category === "office" ? OFFICE_TEMPLATES : DIV_TEMPLATES;
+function resolveTemplateConfig(category, itemCount, divisionName = "") {
+  const normDiv = normalizeDivisionName(divisionName);
+  let list = DIV_TEMPLATES;
+
+  if (category === "office") {
+    list = OFFICE_TEMPLATES;
+  } else if (normDiv === "งบประมาณ") {
+    list = BUDGET_DIV_TEMPLATES;
+  }
+
   const count = Math.max(1, Number(itemCount) || 1);
   return list.find((t) => count <= t.max) || list[list.length - 1];
 }
@@ -350,7 +390,9 @@ export function handleOrgUnitSelect(preselectProject = "", preselectActivityId =
     const resolvedDivision = category === "division"
       ? selectedUnit
       : (matchedPlans[0]?.division || "");
-    updateAutoDivisionInfo(resolvedDivision);
+    const resolvedSubGroup = category === "subject_group" ? selectedUnit : "";
+    updateAutoDivisionInfo(resolvedDivision, resolvedSubGroup);
+    refreshItemRowNumbers();
   }
 
   // จัดกลุ่มโครงการแบบไม่ซ้ำ
@@ -452,12 +494,19 @@ export function handleActivitySelect() {
   }
 
   const selectedOpt = actSelect.options[actSelect.selectedIndex];
+  const category = document.querySelector('input[name="prCategory"]:checked')?.value || "";
+  const orgUnit = document.getElementById("orgUnitSelect")?.value || "";
   const divName = selectedOpt?.dataset?.division || "";
+  const subGrpName = category === "subject_group"
+    ? orgUnit
+    : (selectedOpt?.dataset?.subjectGroup || "");
+
   const remain = Number(selectedOpt?.dataset?.remain || 0);
   const fundType = selectedOpt?.dataset?.fundType || "-";
   const respPerson = selectedOpt?.dataset?.responsiblePerson || "-";
 
-  if (divName) updateAutoDivisionInfo(divName);
+  if (divName || subGrpName) updateAutoDivisionInfo(divName, subGrpName);
+  refreshItemRowNumbers();
 
   const elFund = document.getElementById("dispFundType");
   if (elFund) elFund.textContent = fundType;
@@ -696,6 +745,11 @@ function refreshItemRowNumbers() {
   if (!tbody) return;
 
   const category = document.querySelector('input[name="prCategory"]:checked')?.value || "";
+  const orgUnit = document.getElementById("orgUnitSelect")?.value || "";
+  const actSelect = document.getElementById("activitySelect");
+  const selectedActOpt = actSelect && actSelect.selectedIndex >= 0 ? actSelect.options[actSelect.selectedIndex] : null;
+  const currentDiv = category === "division" ? orgUnit : (selectedActOpt?.dataset?.division || "");
+
   const maxItems = getMaxItemsForCategory(category);
   const rows = tbody.querySelectorAll("tr");
 
@@ -707,8 +761,8 @@ function refreshItemRowNumbers() {
   const countDisp = document.getElementById("itemCountDisplay");
   if (countDisp) countDisp.textContent = rows.length;
 
-  // อัปเดตป้ายบอกชุด Template ที่ระบบกำลังเลือกใช้ตามจำนวนแถวปัจจุบัน
-  const activeTpl = resolveTemplateConfig(category, rows.length);
+  // อัปเดตป้ายบอกชุด Template ที่ระบบกำลังเลือกใช้ตามหมวด ฝ่าย และจำนวนแถวปัจจุบัน
+  const activeTpl = resolveTemplateConfig(category, rows.length, currentDiv);
   const maxBadgeEl = document.getElementById("templateRangeBadge");
   if (maxBadgeEl) {
     maxBadgeEl.textContent = `Template: ${activeTpl.label}`;
@@ -951,7 +1005,7 @@ export async function submitPrForm() {
     const divMeta = resolveDivisionMetadata(divisionName, subjectGroupName);
 
     // เลือก Template อัตโนมัติตามหมวดและจำนวนรายการจริง (1-105 หรือ 1-94)
-    const selectedTemplate = resolveTemplateConfig(category, items.length);
+    const selectedTemplate = resolveTemplateConfig(category, items.length, divisionName);
     const selectedTemplateId = selectedTemplate.id;
     const templateMaxSlots = selectedTemplate.max;
 
@@ -1299,14 +1353,28 @@ export function resetPrForm() {
 export async function loadPrHistory() {
   const tbody = document.getElementById("prHistoryTableBody");
   if (!tbody) return;
-  tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">กำลังโหลดประวัติ...</td></tr>`;
+
+  if (!currentUser) initCurrentUser();
+  const userName = cleanText(currentUser?.name);
+
+  if (!userName) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-danger">ไม่พบข้อมูลผู้ใช้งาน กรุณาเข้าสู่ระบบใหม่อีกครั้ง</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">กำลังโหลดประวัติของ ${escapeHtml(userName)}...</td></tr>`;
 
   try {
-    const q = query(collection(db, "log_pr"), orderBy("updated_at", "desc"), limit(50));
+    const q = query(
+      collection(db, "log_pr"),
+      where("created_by", "==", userName),
+      orderBy("updated_at", "desc"),
+      limit(50)
+    );
     const snap = await getDocs(q);
 
     if (snap.empty) {
-      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">ยังไม่มีประวัติบันทึกข้อความ</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">ยังไม่มีประวัติบันทึกข้อความของ ${escapeHtml(userName)}</td></tr>`;
       return;
     }
 
